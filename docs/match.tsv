@@ -1,0 +1,26 @@
+shot	shooter	first	potted	ruling
+1	1	1	[]	Player 2 to shoot.
+2	2	5	[5]	Player 2 continues.
+3	2	6	[6]	Player 2 continues.
+4	2	7	[]	Player 1 to shoot.
+5	1	9	[]	Player 2 to shoot.
+6	2	1	[]	Player 1 to shoot.
+7	1	10	[]	Player 2 to shoot.
+8	2	2	[]	Player 1 to shoot.
+9	1	11	[11]	Player 1 continues.
+10	1	10	[10]	Player 1 continues.
+11	1	9	[9]	Player 1 continues.
+12	1	12	[]	Player 2 to shoot.
+13	2	1	[1]	Player 2 continues.
+14	2	2	[2]	Player 2 continues.
+15	2	3	[0]	Scratch · Player 1, tap clear felt to place the cue ball.
+16	1	12	[12]	Player 1 continues.
+17	1	13	[15]	Player 1 continues.
+18	1	14	[14]	Player 1 continues.
+19	1	13	[]	Player 2 to shoot.
+20	2	4	[4]	Player 2 continues.
+21	2	7	[]	Player 1 to shoot.
+22	1	13	[]	Player 2 to shoot.
+23	2	7	[7]	Player 2 continues.
+24	2	3	[3]	Player 2 continues. Tap a pocket to call the 8.
+25	2	8	[8]	Player 2 wins the rack.
