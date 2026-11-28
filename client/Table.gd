@@ -1,4 +1,8 @@
 extends Node2D
+const I18N = preload("res://i18n.gd")
+const SETTINGS = "user://settings.cfg"
+const AIM_SIGMA = [0.0,0.006,0.005,0.0018,0.0]
+const POWER_SIGMA = [0.0,0.15,0.08,0.04,0.0]
 const ORIGIN = Vector2(120,150)
 const HOLES = [Vector2(0,0),Vector2(400,0),Vector2(800,0),Vector2(800,400),Vector2(400,400),Vector2(0,400)]
 const INK = Color("#f2ecdc")
@@ -20,20 +24,81 @@ var spin = 0.0
 var before = []
 var pots = []
 var seen = []
-var note = "Player 1 breaks. Aim at the rack and shoot."
+var note_parts = []
+var note_sep = ""
+var note: String:
+	get: return note_text()
+var lang = "en"
+var level = 4
+var rng = RandomNumberGenerator.new()
+var nudge_dir = 0.0
+var nudge_hold = 0.0
 var shots = 0
 var dragging = ""
 var cpu = false
+var practice = false
 var cpu_delay = 0.0
 var sound = true
 var help = false
 var tone = AudioStreamPlayer.new()
 var old_first = -1
 var rack_confirm = false
-var font = ThemeDB.fallback_font
+var font: Font = ThemeDB.fallback_font
+
+static func make_font() -> Font:
+	var base=FontFile.new()
+	base.load_dynamic_font("res://fonts/NotoSans-Regular.ttf")
+	var chain:Array[Font]=[]
+	for name in ["NotoSansDevanagari-Regular","NotoSansBengali-Regular","NotoSansArabic-Regular"]:
+		var extra=FontFile.new()
+		extra.load_dynamic_font("res://fonts/%s.ttf"%name)
+		chain.append(extra)
+	base.fallbacks=chain
+	return base
+
+func T(key:String) -> String:
+	return I18N.text(lang,key)
+
+func rtl() -> bool:
+	return I18N.is_rtl(lang)
+
+func say(parts:Array,sep:String=""):
+	note_parts=parts
+	note_sep=sep
+
+func note_text() -> String:
+	var out=[]
+	for part in note_parts:
+		var s=T(part[0])
+		if part[1]>=0: s=s%player(part[1])
+		out.append(s)
+	return note_sep.join(out)
+
+func mode_text() -> String:
+	if practice: return T("practice")
+	return T("vs")+" · "+T("lv%d"%level) if cpu else T("two")
+
+func set_lang(code:String):
+	lang=code
+	var cfg=ConfigFile.new()
+	cfg.set_value("ui","lang",lang)
+	cfg.set_value("ui","level",level)
+	cfg.set_value("ui","seen_help",not help)
+	cfg.save(SETTINGS)
+	queue_redraw()
 
 func _ready():
 	engine = Engine.get_meta("pool_native")
+	font=make_font()
+	var cfg=ConfigFile.new()
+	if cfg.load(SETTINGS)==OK:
+		lang=cfg.get_value("ui","lang","en")
+		level=clampi(int(cfg.get_value("ui","level",4)),1,4)
+		help=not cfg.get_value("ui","seen_help",false)
+	else:
+		lang=I18N.from_locale(OS.get_locale_language())
+		help=true
+	rng.randomize()
 	add_child(tone)
 	var wave = AudioStreamWAV.new()
 	wave.format = AudioStreamWAV.FORMAT_16_BITS
@@ -56,7 +121,7 @@ func kind(i:int) -> int:
 	return 1 if i < 8 else 2
 
 func player(i:int) -> String:
-	return "Computer" if cpu and i==1 else "Player %d"%(i+1)
+	return T("computer") if cpu and i==1 else T("player")%(i+1)
 
 func cleared() -> bool:
 	if groups[turn]==0: return false
@@ -78,14 +143,14 @@ func reset_game():
 	power=.85
 	spin=0
 	rack_confirm=false
-	note="Player 1 breaks. Aim at the rack and shoot."
+	say([["intro",0]])
 	queue_redraw()
 
 func shoot():
 	if running or winner>=0 or hand or help: return
 	on_black=cleared()
 	if on_black and called<0:
-		note="Tap the pocket you are calling for the 8-ball."
+		say([["call_pocket",-1]])
 		queue_redraw()
 		return
 	before.clear()
@@ -96,7 +161,7 @@ func shoot():
 		running=true
 		shots+=1
 		old_first=-1
-		note="Balls in motion"
+		say([["moving",-1]])
 		if sound: tone.play()
 	queue_redraw()
 
@@ -107,6 +172,9 @@ func resolve_shot():
 	var made=false
 	for i in pots:
 		if i!=0: made=true
+	if practice:
+		resolve_practice(scratch)
+		return
 	var bad_break=opening and not made and read(6)<4
 	var wrong=first<1
 	if not opening and first>0:
@@ -114,7 +182,7 @@ func resolve_shot():
 	var foul=scratch or wrong or bad_break or (not made and read(5)==0)
 	if 8 in pots and not opening:
 		winner=turn if on_black and not foul and called==int(read(2,8)) else 1-turn
-		note=player(winner)+" wins the rack."
+		say([["wins_rack",winner]])
 		queue_redraw()
 		return
 	if 8 in pots: engine.call(5)
@@ -133,15 +201,44 @@ func resolve_shot():
 	called=-1
 	spin=0
 	if foul:
-		var why="Scratch" if scratch else ("Illegal break" if bad_break else ("Wrong first contact" if wrong else "No rail after contact"))
-		note=why+" · "+player(turn)+", tap clear felt to place the cue ball."
+		var why="foul_scratch" if scratch else ("foul_break" if bad_break else ("foul_first" if wrong else "foul_rail"))
+		say([[why,-1],["foul_tail",turn]]," · ")
 	else:
-		note=player(turn)+(" continues." if keep else " to shoot.")
-		if cleared(): note+=" Tap a pocket to call the 8."
+		say([["continues" if keep else "to_shoot",turn]]+([["call8",-1]] if cleared() else []))
 	cpu_delay=.55
 	queue_redraw()
 
+# Practice: no opponent, no fouls except a scratch, which gives ball in hand. The 8 is respotted until the rest are down.
+func resolve_practice(scratch:bool):
+	var rest=true
+	for i in range(1,16):
+		if i!=8 and read(2,i)<0: rest=false
+	if 8 in pots and not rest: engine.call(5)
+	var left=false
+	for i in range(1,16):
+		if read(2,i)<0: left=true
+	opening=false
+	called=-1
+	spin=0
+	cpu_delay=.55
+	if not left:
+		engine.call(0)
+		hand=false
+		say([["practice_clear",-1]])
+	elif scratch:
+		hand=true
+		say([["foul_scratch",-1],["foul_tail",0]]," · ")
+	else:
+		hand=false
+		say([["practice_ready",-1]])
+	queue_redraw()
+
 func _physics_process(delta):
+	if dragging=="nudge" and not running:
+		nudge_hold+=delta
+		if nudge_hold>.3:
+			aim+=nudge_dir*.0012
+			queue_redraw()
 	if running:
 		engine.call(1)
 		for i in 16:
@@ -174,7 +271,9 @@ func auto_shot():
 	var cue=pos(0)
 	var best=-INF
 	var target=cue+Vector2.RIGHT
+	var pocket=-1
 	var black=cleared()
+	var options=[]
 	for i in range(1,16):
 		if read(2,i)>=0 or ((i==8)!=black) or (not black and groups[turn]!=0 and groups[turn]!=kind(i)): continue
 		var ball=pos(i)
@@ -183,14 +282,24 @@ func auto_shot():
 			var ghost=ball-direction*20
 			var alignment=cue.direction_to(ghost).dot(direction)
 			var score=alignment*4-cue.distance_to(ghost)/1600.-ball.distance_to(HOLES[h])/1000.
-			if not path_clear(cue,ghost,i): score-=8
-			if not path_clear(ball,HOLES[h],i): score-=6
+			if level>=2 and not path_clear(cue,ghost,i): score-=8
+			if level>=3 and not path_clear(ball,HOLES[h],i): score-=6
+			options.append([score,ghost,h])
 			if score>best:
 				best=score
 				target=ghost
-				if black: called=h
+				pocket=h
+	# Easy picks any legal ball and pocket; the other levels take the best-scoring one.
+	if level==1 and options.size()>0:
+		var pick=options[rng.randi_range(0,options.size()-1)]
+		target=pick[1]
+		pocket=pick[2]
+	if black and pocket>=0: called=pocket
 	aim=cue.angle_to_point(target)
 	power=.97 if opening else clampf(.34+cue.distance_to(target)/1800.,.34,.74)
+	if AIM_SIGMA[level]>0:
+		aim+=rng.randfn(0.0,AIM_SIGMA[level])
+		power=clampf(power*(1.0+rng.randfn(0.0,POWER_SIGMA[level])),.1,1.0)
 	shoot()
 
 func _unhandled_input(event):
@@ -221,18 +330,35 @@ func adjust(p:Vector2):
 func click(p:Vector2):
 	if help:
 		help=false
+		set_lang(lang)
 	elif rack_confirm:
 		if Rect2(520,355,165,50).has_point(p): reset_game()
 		rack_confirm=false
 	elif p.y<56 and p.x>906: help=true
 	elif p.y<56 and p.x>807: sound=not sound
 	elif p.y<56 and p.x>690: rack_confirm=true
-	elif p.y<56 and p.x>540 and shots==0:
-		cpu=not cpu
+	elif p.y<56 and p.x>395 and p.x<=485:
+		set_lang(I18N.LANGS[(I18N.LANGS.find(lang)+1)%I18N.LANGS.size()])
+	elif p.y<56 and p.x>485 and shots==0:
+		# Two players, Practice, then the four computer levels.
+		if cpu:
+			if level<4: level+=1
+			else: cpu=false
+		elif practice:
+			practice=false
+			cpu=true
+			level=1
+		else: practice=true
+		set_lang(lang)
 	elif winner>=0:
 		if Rect2(400,335,240,65).has_point(p): reset_game()
 	elif not running and not (cpu and turn==1):
 		if Rect2(770,605,171,60).has_point(p): shoot()
+		elif Rect2(676,612,44,48).has_point(p) or Rect2(724,612,44,48).has_point(p):
+			nudge_dir=-1.0 if p.x<722 else 1.0
+			nudge_hold=0.0
+			aim+=nudge_dir*.003
+			dragging="nudge"
 		elif Rect2(166,605,250,55).has_point(p): dragging="power"
 		elif Rect2(495,605,188,55).has_point(p): dragging="spin"
 		elif Rect2(ORIGIN-Vector2(20,20),Vector2(840,440)).has_point(p):
@@ -240,22 +366,31 @@ func click(p:Vector2):
 			if hand:
 				if engine.call(4,local.x,local.y)>0:
 					hand=false
-					note=player(turn)+", aim and shoot."
-				else: note="Choose clear felt away from balls and pockets."
+					say([["aim_shoot",turn]])
+				else: say([["bad_place",-1]])
 			else:
 				if cleared():
 					for h in 6:
 						if local.distance_to(HOLES[h])<22:
 							called=h
-							note="Pocket called. Aim at the 8-ball."
+							say([["pocket_called",-1]])
 							queue_redraw()
 							return
 				dragging="aim"
 		if dragging!="": adjust(p)
 	queue_redraw()
 
-func label(at:Vector2,s:String,size:int=16,c:Color=INK):
-	draw_string(font,at,s,HORIZONTAL_ALIGNMENT_LEFT,-1,size,c)
+func fit_size(s:String,size:int,w:float) -> int:
+	while size>10 and font.get_string_size(s,HORIZONTAL_ALIGNMENT_LEFT,-1,size).x>w: size-=1
+	return size
+
+# w>0 draws inside a box of that width: text shrinks to fit (never below 10 px), is centered, or follows the reading direction.
+func label(at:Vector2,s:String,size:int=16,c:Color=INK,w:float=0.0,center:bool=false):
+	if w<=0:
+		draw_string(font,at,s,HORIZONTAL_ALIGNMENT_LEFT,-1,size,c)
+		return
+	var align=HORIZONTAL_ALIGNMENT_CENTER if center else (HORIZONTAL_ALIGNMENT_RIGHT if rtl() else HORIZONTAL_ALIGNMENT_LEFT)
+	draw_string(font,at,s,align,w,fit_size(s,size,w),c,3,TextServer.DIRECTION_RTL if rtl() else TextServer.DIRECTION_LTR)
 
 func panel(rect:Rect2,color:Color,r:int=12):
 	var box=StyleBoxFlat.new()
@@ -281,16 +416,18 @@ func draw_ball(i:int,p:Vector2):
 func _draw():
 	draw_rect(Rect2(0,0,1040,690),Color("#101e1e"))
 	label(Vector2(58,38),"JUNIPER   /   BILLIARD CLUB",20,GOLD)
-	label(Vector2(553,37),("Vs computer" if cpu else "Two players"),15,INK if shots==0 else MUTE)
-	label(Vector2(702,37),"New rack",15)
-	label(Vector2(815,37),"Sound "+("on" if sound else "off"),15)
-	label(Vector2(930,37),"Rules",15)
+	label(Vector2(400,37),T("lang"),15,GOLD,80)
+	label(Vector2(490,37),mode_text(),15,INK if shots==0 else MUTE,196)
+	label(Vector2(697,37),T("new_rack"),15,INK,105)
+	label(Vector2(810,37),T("sound_on" if sound else "sound_off"),15,INK,92)
+	label(Vector2(910,37),T("rules"),15,INK,75)
 	draw_line(Vector2(55,56),Vector2(985,56),Color("#42554d"))
 	for i in 2:
+		if practice and i==1: continue
 		var x=100+i*505
-		label(Vector2(x,100),player(i),25,GOLD if turn==i else INK)
-		var group=["Open table","Solids","Stripes"][groups[i]]
-		label(Vector2(x+160,98),group,14,MUTE)
+		label(Vector2(x,100),player(i),25,GOLD if turn==i else INK,150)
+		var group=T(["open","solids","stripes"][groups[i]])
+		label(Vector2(x+160,98),group,14,MUTE,68)
 		if groups[i]:
 			var start=1 if groups[i]==1 else 9
 			for j in 7:
@@ -328,30 +465,32 @@ func _draw():
 		if length>12: draw_dashed_line(q+v*11,q+v*length,Color(1,1,1,.57),1.5,6,true)
 		draw_line(q-v*16,q-v*minf(102,20+power*85),Color("#d1ae79"),4,true)
 		draw_line(q-v*14,q-v*18,Color("#9bcbd4"),4,true)
-	label(Vector2(100,604),note,16,GOLD)
-	label(Vector2(100,642),"Power",16)
+	label(Vector2(100,604),note,16,GOLD,650)
+	label(Vector2(100,642),T("power"),16,INK,80)
 	draw_line(Vector2(185,635),Vector2(398,635),Color("#40554d"),5)
 	draw_line(Vector2(185,635),Vector2(185+213*power,635),GOLD,5)
 	draw_circle(Vector2(185+213*power,635),8,INK,true,-1,true)
-	label(Vector2(447,642),"Spin",16)
+	label(Vector2(447,642),T("spin"),16,INK,65)
 	draw_line(Vector2(518,635),Vector2(662,635),Color("#40554d"),4)
 	draw_circle(Vector2(590+spin*72,635),7,INK,true,-1,true)
+	for k in 2:
+		panel(Rect2(676+k*48,612,44,48),Color("#2c4a41"),7)
+		label(Vector2(676+k*48,643),"‹" if k==0 else "›",26,INK,44,true)
 	panel(Rect2(770,612,171,48),GOLD,7)
-	label(Vector2(808,643),"Shoot   →",19,Color("#182820"))
+	label(Vector2(770,643),T("shoot"),19,Color("#182820"),171,true)
 	if help or winner>=0 or rack_confirm:
 		panel(Rect2(0,0,1040,690),Color(0,0,0,.56),0)
 		panel(Rect2(290,209,460,230),Color("#1d3530"))
 		if help:
-			label(Vector2(318,253),"House rules",25,GOLD)
-			var lines=["Tap or drag on felt to aim. Adjust power, then shoot.","Break: pot a ball or send four object balls to rails.","After break, first legal pot assigns solids or stripes.","Hit your group first, then pot a ball or touch a rail.","Foul gives ball in hand. Call a pocket for the 8.","8 on break is respotted. Tap anywhere to return."]
-			for j in lines.size(): label(Vector2(318,284+j*24),lines[j],14)
+			label(Vector2(318,253),T("help_title"),25,GOLD,404)
+			for j in 6: label(Vector2(318,284+j*24),T("h%d"%(j+1)),14,INK,404)
 		elif rack_confirm:
-			label(Vector2(322,280),"Start a fresh rack?",26)
-			label(Vector2(322,323),"This ends the current match.",17,MUTE)
-			label(Vector2(352,386),"Keep playing",18)
-			label(Vector2(552,386),"New rack",18,GOLD)
+			label(Vector2(322,280),T("confirm_title"),26,INK,396)
+			label(Vector2(322,323),T("confirm_body"),17,MUTE,396)
+			label(Vector2(322,386),T("keep"),18,INK,190,true)
+			label(Vector2(520,386),T("new_rack"),18,GOLD,165,true)
 		else:
-			label(Vector2(325,265),"RACK COMPLETE",16,GOLD)
-			label(Vector2(325,314),player(winner)+" wins",32)
+			label(Vector2(290,265),T("done"),16,GOLD,460,true)
+			label(Vector2(290,314),T("wins")%player(winner),32,INK,460,true)
 			panel(Rect2(400,335,240,59),GOLD,8)
-			label(Vector2(465,373),"Rematch",22,Color("#182820"))
+			label(Vector2(400,373),T("rematch"),22,Color("#182820"),240,true)

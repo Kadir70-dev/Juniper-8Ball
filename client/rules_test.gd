@@ -70,6 +70,17 @@ func edge_cases():
 	check(t.winner==1,"Eight pocketed before the group is cleared loses"); done(t)
 	t=fresh(false,[1,2]); t.on_black=true; t.first=8; t.called=3; t.pots=[]; t.resolve_shot()
 	check(t.winner==-1 and t.turn==1 and not t.hand,"Missing the called eight just passes the turn"); done(t)
+	# Practice: the turn never passes, a scratch gives ball in hand, no result is declared.
+	t=fresh(false); t.practice=true; t.first=3; t.pots=[3,12]; t.resolve_shot()
+	check(t.turn==0 and not t.hand and t.winner==-1 and t.groups==[0,0],"Practice shot keeps the turn and assigns nothing"); done(t)
+	t=fresh(false); t.practice=true; t.first=3; t.pots=[0]; t.resolve_shot()
+	check(t.turn==0 and t.hand and t.winner==-1,"Practice scratch gives ball in hand"); done(t)
+	t=fresh(false); t.practice=true; t.first=8; t.holes[8]=3; t.pots=[8]; t.resolve_shot()
+	check(t.winner==-1 and not t.hand,"Practice never ends on the 8"); done(t)
+	t=fresh(false); t.practice=true
+	for i in range(1,16): t.holes[i]=0
+	t.pots=[1]; t.resolve_shot()
+	check(t.winner==-1 and t.note==t.T("practice_clear"),"Practice re-racks when the table is cleared"); done(t)
 	# Group cleared detection.
 	t=fresh(false,[1,2])
 	for i in range(1,8): t.holes[i]=0

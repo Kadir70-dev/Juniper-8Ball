@@ -77,5 +77,27 @@ Gate 1 stays open until the owner accepts the jaw and spin model; the locally te
 
 Next action: start gate 2 device-free work on branch feature/gate-2-mobile-offline (based on feature/gate-1-physics): five-language localization with right-to-left layout, four CPU levels, Android export configuration.
 
+## Gate 2 slice A — device-free mobile offline work (2026-11-29)
+Branch feature/gate-2-mobile-offline, based on feature/gate-1-physics @ 3b77fa1. Local only: not pushed, no pull request (the push authorization covered the gate-1 branch only).
+
+### Implemented and verified locally (Linux x86-64, Godot 4.7.2; `bash scripts/check-offline.sh` passes with sim version 5 unchanged, rack still 16 shots)
+- Localization: English, Hindi, Urdu, Bengali, Arabic (client/i18n.gd, 5 x 60 strings). Notes are stored as key plus player and re-render when the language changes. Language button in the top bar cycles the five; the choice, CPU level and "rules seen" flag persist in user://settings.cfg; first launch follows the OS locale. Translations are drafts written by the assistant and need review by native speakers (especially wording of pool terms). Urdu uses Noto Sans Arabic (Naskh style); Nastaliq would be more natural but its tall glyphs need a layout pass.
+- Fonts: Noto Sans, Devanagari, Bengali, Arabic (client/fonts, SIL OFL 1.1, notice in docs/FONT-LICENSES.txt, fallback chain built in Table.make_font).
+- Right-to-left: Urdu and Arabic shape and align right-to-left with explicit text direction, inside the same boxes. Controls and table geometry are not mirrored by design (power and spin sliders, pockets, aim are direction-neutral). A full mirrored layout is not implemented.
+- Tests (client/i18n_test.gd, in check-offline): all five languages have every key and the same placeholders; every character has a glyph in the font chain (this caught missing arrow glyphs, replaced by » « ‹ ›); every string fits its box at 11 px or larger; a note follows a language switch. Rendered all five languages under Xvfb/llvmpipe (client/screens.gd) and inspected them: Hindi/Bengali conjuncts and Arabic/Urdu shaping looked correct; the sample set is in docs/gate2/. That inspection was visual and by the assistant.
+- Modes: two players (pass-and-play), practice (no opponent or fouls; scratch gives ball in hand; 8 respotted until the rest are down; re-rack on clear), and four computer levels Easy, Medium, Hard, Expert (level 4 is exactly the previous computer, so full-rack behavior is unchanged). Levels differ in target choice (Easy picks any legal ball and pocket), obstruction awareness (Medium ignores blocked pocket paths, Easy ignores all), and seeded aim/power noise. client/cpu_test.gd has each level take the same 80 seeded single-ball layouts: potted 9, 31, 52 and 80 of 80. This is a synthetic single-ball measure, not full-match win rates; it needs a real match comparison and play-testing for feel.
+- Rules: 4 practice fixtures added to rules_test.gd (mutation-checked); earlier rule fixtures unchanged.
+- Touch: fine-aim buttons (tap 0.003 rad, hold-repeat 0.0012 rad per tick after 0.3 s), mouse emulated from touch, first-run rules overlay as onboarding, landscape orientation, ETC2/ASTC import enabled, ball in hand placed by tap. None of this has been exercised on a touch device.
+- Android configuration: client/pool.gdextension entries for arm64-v8a and x86_64, scripts/build-android.sh (NDK clang, -ffp-contract=off), client/export_presets.cfg (arm64-v8a only, debug, INTERNET permission off, package id com.example.juniper8ball is a placeholder the owner must replace).
+- Export check: `bash scripts/check-export-pack.sh` exports the Android preset as a PCK without any SDK or templates (1,228,876 bytes) and runs the localization test from that pack alone: "I18N fixture failures: 0". This found a real defect: Godot's font importer reduced the fonts to 700-byte stubs, so an APK would have had no Arabic, Devanagari or Bengali glyphs. Fixed by keeping the fonts as raw files (importer "keep").
+
+### Pending or blocked (exact checks)
+- Android build: `bash scripts/build-android.sh` exits 2 with "ANDROID_NDK_HOME is not set to an installed NDK"; there is no Android SDK, NDK, adb or export template (~/.local/share/godot/export_templates is empty). No APK was produced; the Android libraries were never built, so ARM64-Android replay equality is not verified.
+- Device checks not done: touch feel, fine-aim usability, frame time, memory, input results, device footage, onboarding/result/rematch on device.
+- iOS: no macOS or Xcode here, project not started. Signed builds need the owner's keystore and Apple account.
+- Not done in gate 2: tablet/phone layout review beyond the 1040x690 canvas, mirrored RTL layout, localized store text, ball-in-hand drag placement, Nastaliq Urdu, native-speaker review.
+
+Next action: install or point to the Android SDK/NDK and export templates (free downloads) to run build-android.sh and a debug export, or continue device-free: gate 3 design (Go authoritative server, Protobuf schema, Compose file) after the owner reviews this branch.
+
 ## Claude workflow handoff
 Verified `scripts/check-offline.sh` on Linux x86-64 with Godot 4.7.2: native tests, rules fixtures and a full rack pass; simulation version 5; x86-64 and ARM64 CI replays identical.

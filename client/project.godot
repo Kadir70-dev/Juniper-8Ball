@@ -7,8 +7,12 @@ window/size/viewport_width=1040
 window/size/viewport_height=690
 window/stretch/mode="canvas_items"
 window/stretch/aspect="keep"
+window/handheld/orientation=0
 [physics]
 common/physics_ticks_per_second=120
+[input_devices]
+pointing/emulate_mouse_from_touch=true
 [rendering]
+textures/vram_compression/import_etc2_astc=true
 renderer/rendering_method="gl_compatibility"
 environment/defaults/default_clear_color=Color(0.05,0.09,0.09,1)

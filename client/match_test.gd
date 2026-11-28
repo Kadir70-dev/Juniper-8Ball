@@ -10,6 +10,7 @@ func run():
 	var game=load("res://Table.tscn").instantiate()
 	root.add_child(game)
 	game.sound=false
+	game.help=false
 	game.set_physics_process(false)
 	var trace=FileAccess.open("user://match.tsv",FileAccess.WRITE)
 	trace.store_line("shot\tshooter\tfirst\tpotted\truling")
