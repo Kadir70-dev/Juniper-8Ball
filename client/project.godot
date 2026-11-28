@@ -1,5 +1,6 @@
 config_version=5
 [application]
+config/icon="res://icon.svg"
 config/name="Juniper Billiard Club"
 run/main_scene="res://Table.tscn"
 [display]
