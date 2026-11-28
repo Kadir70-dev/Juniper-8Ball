@@ -3,3 +3,5 @@ entry_symbol="pool_init"
 compatibility_minimum="4.7"
 [libraries]
 linux.x86_64="res://bin/libpool.so"
+android.arm64="res://bin/android/arm64-v8a/libpool.so"
+android.x86_64="res://bin/android/x86_64/libpool.so"

@@ -17,7 +17,8 @@ void invoke(void*,const GDExtensionConstVariantPtr* args,GDExtensionInt count,GD
  for(int i=0;valid&&i<count;i++){auto t=type(args[i]);if(t==GDEXTENSION_VARIANT_TYPE_INT){int64_t a;convert(t)(&a,const_cast<void*>(args[i]));v[i]=double(a);}
  else if(t==GDEXTENSION_VARIANT_TYPE_FLOAT)convert(t)(&v[i],const_cast<void*>(args[i]));else valid=false;}
  if(valid)switch(int(v[0])){case 0:pool_rack(game);break;case 1:pool_step(game);break;case 2:result=pool_strike(game,v[1],v[2],v[3]);break;
- case 3:result=pool_read(game,int(v[1]),int(v[2]));break;case 4:result=pool_place(game,v[1],v[2]);break;case 5:result=pool_respot_eight(game);break;}
+ case 3:result=pool_read(game,int(v[1]),int(v[2]));break;case 4:result=pool_place(game,v[1],v[2]);break;case 5:result=pool_respot_eight(game);break;
+ case 6:result=pool_set_ball(game,int(v[1]),v[2],v[3],0,0);break;case 7:result=pool_remove(game,int(v[1]));break;}
  err->error=GDEXTENSION_CALL_OK;from_type()(GDEXTENSION_VARIANT_TYPE_FLOAT)(out,&result);
 }
 void metadata(bool install){

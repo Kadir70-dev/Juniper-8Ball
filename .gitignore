@@ -1,3 +1,8 @@
 client/.godot/
 runtime/
 build/
+client/bin/android/
+*.keystore
+*.jks
+*.apk
+*.aab
