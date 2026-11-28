@@ -3,7 +3,8 @@
 #include <array>
 #include <bit>
 #include <cmath>
-struct Ball {double x=0,y=0,vx=0,vy=0,spin=0; int pocket=-1;};
+#include <initializer_list>
+struct Ball {double x=0,y=0,vx=0,vy=0,spin=0; int pocket=-1; double slide=0;};  // slide: speed below which the ball rolls (0 = rolling)
 struct Pool {std::array<Ball,16> balls{}; int first=-1; unsigned rails=0; bool rail=false,moving=false;};
 constexpr double W=800,H=400,R=10,dt=1./480;
 // Replays must be bit-identical across architectures, so the engine uses only IEEE +,-,*,/,sqrt and fmod
@@ -43,7 +44,7 @@ int pool_respot_eight(Pool* p){for(int x=560;x<780;x++)if(clear(p,8,x,200)){p->b
 }
 int pool_strike(Pool* p,double a,double power,double spin){
  if(p->moving||p->balls[0].pocket>=0||!std::isfinite(a+power+spin)||power<=0||power>1||std::abs(spin)>1)return 0;
- auto &b=p->balls[0];double s,co;sincos_det(a,s,co);b.vx=co*power*1400;b.vy=s*power*1400;b.spin=spin*120;
+ auto &b=p->balls[0];double s,co;sincos_det(a,s,co);b.vx=co*power*1400;b.vy=s*power*1400;b.spin=spin*120;b.slide=power*1400*5./7;
  p->first=-1;p->rails=0;p->rail=false;p->moving=true;return 1;
 }
 // Distance from point (px,py) to the segment (ax,ay)-(bx,by).
@@ -64,8 +65,11 @@ static void move_balls(Pool* p,double h){
  if((b.x<R&&b.vx<0)||(b.x>W-R&&b.vx>0)){b.x=std::clamp(b.x,R,W-R);b.vy+=b.spin*(b.vx<0?1:-1)*.28;b.spin*=.5;b.vx*=-.85;rail=true;}
  if((b.y<R&&b.vy<0)||(b.y>H-R&&b.vy>0)){b.y=std::clamp(b.y,R,H-R);b.vx+=b.spin*(b.vy<0?-1:1)*.28;b.spin*=.5;b.vy*=-.85;rail=true;}
  if(rail&&p->first>=0){p->rail=true;if(i)p->rails|=1u<<i;}
- double speed=len(b.vx,b.vy);double k=speed>0?std::max(0.,1.-(74.+.13*speed)*h/speed):0;
- b.vx*=k;b.vy*=k;b.spin*=h==dt?.9992:1-.0008*(h/dt);
+ double speed=len(b.vx,b.vy);
+ // Sliding balls (after a strike or an impact) feel twice the rolling drag until speed falls to 5/7 of the start, then roll.
+ double drag=(74.+.13*speed)*(b.slide>0&&speed>b.slide?2.:1.);
+ double k=speed>0?std::max(0.,1.-drag*h/speed):0;
+ b.vx*=k;b.vy*=k;if(speed*k<=b.slide)b.slide=0;b.spin*=h==dt?.9992:1-.0008*(h/dt);
  }
 }
 // Ball-ball contacts are gathered first and solved together (projected Jacobi),
@@ -78,7 +82,13 @@ static void collide(Pool* p){
   double x=b.x-a.x,y=b.y-a.y,d=len(x,y);if(d>=2*R)continue;
   double nx=d>1e-8?x/d:1,ny=d>1e-8?y/d:0,over=(2*R-d)*.5;
   dx[i]-=nx*over;dy[i]-=ny*over;dx[j]+=nx*over;dy[j]+=ny*over;count[i]++;count[j]++;
-  c[n++]={i,j,nx,ny,(b.vx-a.vx)*nx+(b.vy-a.vy)*ny,0};
+  // Impulse acts along the line of centres at the instant of first touch: rewind by tau, the time since the
+  // distance was exactly 2R (positive root of |dp-dv*tau|=2R), so cut angles do not depend on step overlap.
+  double ux=b.vx-a.vx,uy=b.vy-a.vy,aa=ux*ux+uy*uy,q=x*ux+y*uy;
+  double ix=nx,iy=ny;
+  if(aa>1e-9&&q<0){double tau=std::min((q+std::sqrt(q*q+aa*(2*R*2*R-d*d)))/aa,dt);
+   double cx=x-ux*tau,cy=y-uy*tau,cl=len(cx,cy);if(cl>1e-8){ix=cx/cl;iy=cy/cl;}}
+  c[n++]={i,j,ix,iy,ux*ix+uy*iy,0};
  }
  if(!n)return;
  for(int i=0;i<16;i++)if(count[i]){p->balls[i].x+=dx[i]/count[i];p->balls[i].y+=dy[i]/count[i];}
@@ -95,6 +105,7 @@ static void collide(Pool* p){
   }
   for(int i=0;i<16;i++){p->balls[i].vx+=dvx[i];p->balls[i].vy+=dvy[i];}
  }
+ for(int k=0;k<m;k++)for(int id:{c[k].i,c[k].j}){auto &b=p->balls[id];b.slide=len(b.vx,b.vy)*5./7;}
 }
 void pool_step(Pool* p){
  if(!p->moving)return;
@@ -106,12 +117,12 @@ void pool_step(Pool* p){
  }
  p->moving=false;for(auto &b:p->balls)if(b.pocket<0&&(b.vx||b.vy))p->moving=true;
 }
-int pool_version(){return 3;}
+int pool_version(){return 5;}
 int pool_set_ball(Pool* p,int id,double x,double y,double vx,double vy){
  if(id<0||id>15||!std::isfinite(x+y+vx+vy))return 0;
- p->balls[id]={x,y,vx,vy,0,-1};p->first=-1;p->rails=0;p->rail=false;
+ p->balls[id]={x,y,vx,vy,0,-1,0};p->first=-1;p->rails=0;p->rail=false;
  p->moving=false;for(auto &b:p->balls)if(b.pocket<0&&(b.vx||b.vy))p->moving=true;return 1;}
 int pool_remove(Pool* p,int id){if(id<0||id>15)return 0;p->balls[id]={0,0,0,0,0,0};return 1;}
 double pool_read(const Pool* p,int f,int i){if(i<0||i>15)return -1;auto &b=p->balls[i];
- switch(f){case 0:return b.x;case 1:return b.y;case 2:return b.pocket;case 3:return p->moving;case 4:return p->first;case 5:return p->rail;case 6:return std::popcount(p->rails);case 7:return b.vx;case 8:return b.vy;default:return -1;}}
+ switch(f){case 0:return b.x;case 1:return b.y;case 2:return b.pocket;case 3:return p->moving;case 4:return p->first;case 5:return p->rail;case 6:return std::popcount(p->rails);case 7:return b.vx;case 8:return b.vy;case 9:return b.spin;default:return -1;}}
 }

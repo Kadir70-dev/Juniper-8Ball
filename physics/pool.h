@@ -17,7 +17,7 @@ int pool_set_ball(Pool*,int id,double x,double y,double vx,double vy);
 int pool_remove(Pool*,int id);
 int pool_version(void);
 // Fields 0/1 x/y, 2 pocket (-1 on cloth), 3 moving, 4 first contact,
-// 5 post-contact rail, 6 distinct object balls hitting a rail this shot, 7/8 vx/vy.
+// 5 post-contact rail, 6 distinct object balls hitting a rail this shot, 7/8 vx/vy, 9 side spin.
 #ifdef __cplusplus
 }
 #endif

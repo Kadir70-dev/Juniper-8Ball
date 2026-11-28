@@ -175,7 +175,7 @@ inline void simultaneous() {
         pool_set_ball(p, 2, 320, 200, 0, 0);
         pool_set_ball(p, 3, 340, 200, 0, 0);
         run(p);
-        CHECK(X(p, 3) > 440, "cradle: last ball only reached %.1f", X(p, 3));
+        CHECK(X(p, 3) > 420, "cradle: last ball only reached %.1f", X(p, 3));
         CHECK(X(p, 1) < 330 && X(p, 2) < 350, "cradle: middle balls travelled to %.1f / %.1f", X(p, 1), X(p, 2));
         pool_free(p);
     }
@@ -201,6 +201,103 @@ inline void simultaneous() {
 }
 
 // Scripted three-shot replay; prints a bit-exact digest plus full-precision coordinates so x86-64 and ARM64 runs can be diffed.
+// ---- cut angle (analytic time of impact) --------------------------------------
+inline void cut_angle() {
+    for (double v : {400.0, 1000.0, 1400.0}) for (double b : {2.0, 6.0, 10.0, 14.0, 18.0}) {
+        Pool* p = fx::empty();
+        pool_set_ball(p, 0, 200, 200, v, 0);
+        pool_set_ball(p, 1, 400, 200 + b, 0, 0);
+        for (int n = 0; n < 4000 && pool_read(p, 4, 0) < 0; ++n) pool_step(p);
+        double got = std::atan2(pool_read(p, 8, 1), pool_read(p, 7, 1)) * 180 / 3.14159265358979, want = std::asin(b / 20) * 180 / 3.14159265358979;
+        CHECK(std::abs(got - want) < 0.05, "v=%.0f offset %.0f: object ball left at %.3f deg, geometry says %.3f", v, b, got, want);
+        pool_free(p);
+    }
+}
+
+// ---- sliding to rolling ------------------------------------------------------------
+inline void sliding_rolling() {
+    for (double power : {0.3, 0.6, 1.0}) {
+        Pool* p = fx::empty();
+        pool_place(p, 100, 200);
+        pool_strike(p, 0, power, 0);
+        double v0 = power * 1400, prev = v0, transition = -1, last_drag = 0;
+        bool monotone = true;
+        for (int n = 0; n < 3000 && pool_read(p, 3, 0); ++n) {
+            pool_step(p);
+            if (pool_read(p, 4, 0) >= 0 || pool_read(p, 5, 0)) break;
+            double s = std::hypot(pool_read(p, 7, 0), pool_read(p, 8, 0));
+            double drag = (prev - s) / (4 * (1. / 480) * (74 + .13 * s));   // 2 while sliding, 1 while rolling
+            if (transition < 0 && drag < 1.5) transition = s;
+            if (s > prev + 1e-9) monotone = false;
+            prev = s; last_drag = drag;
+            if (s < 5) break;
+        }
+        CHECK(monotone, "power %.1f: cue ball sped up on bare cloth", power);
+        CHECK(transition > 0 && std::abs(transition - v0 * 5 / 7) < v0 * 0.03, "power %.1f: slide ended at %.1f px/s, expected %.1f (5/7 of %.0f)", power, transition, v0 * 5 / 7, v0);
+        CHECK(last_drag > 0.9 && last_drag < 1.1, "power %.1f: rolling drag factor %.2f", power, last_drag);
+        pool_free(p);
+    }
+    // After an impact the struck ball starts sliding again (higher drag than a plain roll at the same speed).
+    Pool* p = fx::empty();
+    pool_set_ball(p, 0, 300, 200, 300, 0);
+    pool_set_ball(p, 1, 330, 200, 0, 0);
+    double s1 = 0;
+    for (int n = 0; n < 200 && pool_read(p, 4, 0) < 0; ++n) pool_step(p);
+    s1 = std::hypot(pool_read(p, 7, 1), pool_read(p, 8, 1));
+    pool_step(p); pool_step(p);
+    double s2 = std::hypot(pool_read(p, 7, 1), pool_read(p, 8, 1));
+    CHECK(s1 > 100 && (s1 - s2) / (8 * (1. / 480) * (74 + .13 * s2)) > 1.5, "struck ball did not start in the sliding phase (%.1f -> %.1f)", s1, s2);
+    pool_free(p);
+}
+
+// ---- side spin and cushion rebounds ----------------------------------------------------
+inline double bank_x(double spin) {   // cue ball shot straight up at the top rail, returns where it ends
+    Pool* p = fx::empty();
+    pool_place(p, 300, 250);
+    pool_strike(p, -3.14159265358979 / 2, 0.45, spin);
+    run(p);
+    double x = X(p, 0);
+    pool_free(p);
+    return x;
+}
+inline void spin_and_rebounds() {
+    double l = bank_x(-1), z = bank_x(0), r = bank_x(1), r2 = bank_x(.5);
+    CHECK(std::abs((r - z) + (l - z)) < 1.0, "side spin throw is not antisymmetric (%.2f vs %.2f)", r - z, l - z);
+    CHECK(std::abs(r - z) > 5 && std::abs(r2 - z) > 1 && std::abs(r2 - z) < std::abs(r - z), "throw does not grow with spin: %.2f %.2f", r2 - z, r - z);
+    // Spin decays on the cloth and is never created.
+    Pool* p = fx::empty();
+    pool_place(p, 200, 200);
+    pool_strike(p, 0, 0.1, 1.0);
+    double prev = pool_read(p, 9, 0);
+    CHECK(prev > 100, "strike did not load side spin (%.1f)", prev);
+    for (int n = 0; n < 40 && pool_read(p, 3, 0); ++n) { pool_step(p); double s = pool_read(p, 9, 0); CHECK(s <= prev, "spin grew %.3f -> %.3f", prev, s); prev = s; }
+    pool_free(p);
+    // Rebound off the cushion beside a side pocket mouth (no capture): vertical speed reverses with restitution ~0.85 and x speed survives.
+    for (double d : {-27.0, 27.0}) {
+        p = fx::empty();
+        pool_set_ball(p, 0, 400 + d, 80, 40, -600);
+        double vy_in = -600;
+        for (int n = 0; n < 400 && !pool_read(p, 5, 0); ++n) { pool_step(p); if (pool_read(p, 8, 0) > 0) break; vy_in = pool_read(p, 8, 0); }
+        CHECK(!pocketed(p, 0), "ball %.0f px off the side pocket centre dropped", d);
+        double vy = pool_read(p, 8, 0);
+        CHECK(vy > 0 && std::abs(vy / vy_in + 0.85) < 0.06, "jaw rebound vy %.1f from %.1f (ratio %.3f)", vy, vy_in, -vy / vy_in);
+        CHECK(pool_read(p, 7, 0) > 20, "jaw rebound lost its sideways speed (%.1f)", pool_read(p, 7, 0));
+        pool_free(p);
+    }
+    // A captured ball reports the pocket it fell in and stops dead; all six pockets.
+    const double holes[6][3] = {{0, 0, 0}, {400, 0, 1}, {800, 0, 2}, {800, 400, 3}, {400, 400, 4}, {0, 400, 5}};
+    for (auto& h : holes) {
+        p = fx::empty();
+        double ix = h[0] == 0 ? 1 : (h[0] == 800 ? -1 : 0), iy = h[1] == 0 ? 1 : -1;
+        double sx = ix * 90 + (ix == 0 ? 0 : 0), sy = iy * 90;
+        pool_set_ball(p, 0, h[0] + sx, h[1] + sy, -sx * 4, -sy * 4);
+        run(p);
+        CHECK(pool_read(p, 2, 0) == h[2], "ball aimed at pocket %.0f fell in %.0f", h[2], pool_read(p, 2, 0));
+        CHECK(pool_read(p, 7, 0) == 0 && pool_read(p, 8, 0) == 0, "captured ball kept moving");
+        pool_free(p);
+    }
+}
+
 inline void replay_report() {
     Pool* p = pool_create();
     unsigned long long h = 1469598103934665603ull;
@@ -234,7 +331,7 @@ inline void replay_report() {
 
 inline int run_all() {
     replay_report();
-    strike_angles(); high_speed(); pocket_jaws(); simultaneous();
+    strike_angles(); cut_angle(); sliding_rolling(); spin_and_rebounds(); high_speed(); pocket_jaws(); simultaneous();
     return fixture_failures;
 }
 }  // namespace fx
