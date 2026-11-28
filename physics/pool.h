@@ -11,8 +11,13 @@ int pool_strike(Pool*,double angle,double power,double spin);
 int pool_place(Pool*,double x,double y);
 int pool_respot_eight(Pool*);
 double pool_read(const Pool*,int field,int index);
+// Replay/test hooks. pool_set_ball puts a ball on the cloth with velocity (no side spin);
+// pool_remove pockets it in hole 0. pool_version changes whenever replay-affecting behavior does.
+int pool_set_ball(Pool*,int id,double x,double y,double vx,double vy);
+int pool_remove(Pool*,int id);
+int pool_version(void);
 // Fields 0/1 x/y, 2 pocket (-1 on cloth), 3 moving, 4 first contact,
-// 5 post-contact rail, 6 distinct object balls hitting a rail this shot.
+// 5 post-contact rail, 6 distinct object balls hitting a rail this shot, 7/8 vx/vy, 9 side spin.
 #ifdef __cplusplus
 }
 #endif
