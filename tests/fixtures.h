@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <vector>
 
@@ -191,10 +192,21 @@ inline void replay_report() {
     Pool* p = pool_create();
     unsigned long long h = 1469598103934665603ull;
     const double shots[3][3] = {{0.0, 1.0, 0.0}, {0.31, 0.6, -0.5}, {-0.7, 0.8, 1.0}};
+    const char* trace_path = std::getenv("REPLAY_TRACE");
+    std::FILE* trace = trace_path ? std::fopen(trace_path, "w") : nullptr;
+    int shot = 0;
     for (auto& s : shots) {
         if (pool_read(p, 2, 0) >= 0) pool_place(p, 200, 200);
         pool_strike(p, s[0], s[1], s[2]);
-        run(p, 6000);
+        for (int n = 0; n < 6000 && (n == 0 || pool_read(p, 3, 0)); ++n) {
+            pool_step(p);
+            if (trace) {   // one line per tick: shot tick then x y vx vy for all 16 balls, full precision
+                std::fprintf(trace, "%d %d", shot, n);
+                for (int i = 0; i < 16; ++i) std::fprintf(trace, " %.17g %.17g %.17g %.17g", X(p, i), Y(p, i), pool_read(p, 7, i), pool_read(p, 8, i));
+                std::fprintf(trace, "\n");
+            }
+        }
+        ++shot;
         for (int i = 0; i < 16; ++i) for (int f = 0; f < 3; ++f) {
             double v = pool_read(p, f, i);
             unsigned long long bits; static_assert(sizeof bits == sizeof v);
@@ -202,6 +214,7 @@ inline void replay_report() {
             h = (h ^ bits) * 1099511628211ull;
         }
     }
+    if (trace) std::fclose(trace);
     std::printf("REPLAY sim_version=%d digest=%016llx cue=(%.17g,%.17g) ball8=(%.17g,%.17g)\n", pool_version(), h, X(p, 0), Y(p, 0), X(p, 8), Y(p, 8));
     pool_free(p);
 }
