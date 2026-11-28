@@ -39,12 +39,43 @@ Verification after the fixes:
 - Replay digest `ddb485b0aa9ad7c7` (script of three shots, bit-exact over all ball x/y/pocket) is identical at -O0, -O1 with sanitizers, and -O2. Same-build summed delta 0.0.
 - Known tie rule: when the cue touches two object balls on the same frame, first contact is the lowest ball number; the rules layer has not been changed to treat such ties.
 
-Blocked or not yet verified:
-- ARM64 replay: no aarch64 compiler, qemu or ARM device here. .github/workflows/native.yml now also runs on ubuntu-24.04-arm and writes the REPLAY line to the job summary. It has not run, because nothing has been pushed. Compare its digest to ddb485b0aa9ad7c7.
-- Open physics items: analytic time of impact, shaped jaw geometry (jaws are still a circular capture region), rolling/sliding angular model, more rules edge cases.
-- Gate 1 is therefore not complete.
+Superseded by slice B below: ARM64 replay was run in CI (see slice B) and the open physics items are re-listed there.
 
-Next action: add rolling/sliding and shaped-jaw behavior behind new fixtures (bump the simulation version), then add rules edge-case fixtures to client/rules_test.gd; then start gate 2 with the parts that need no device (language files, RTL layout, CPU levels, Android export configuration).
+## Gate 1 slice B — cross-architecture replay, time of impact, sliding/rolling, rules (2026-11-29, simulation version 5)
+Branch feature/gate-1-physics, pull request https://github.com/Kadir70-dev/Juniper-8Ball/pull/1 (open, not merged).
+
+### x86-64 versus ARM64 replay (GitHub-hosted ubuntu-24.04 and ubuntu-24.04-arm, g++ 13)
+Replay = three scripted shots, bit-exact digest over x/y/pocket of all balls, plus a per-tick trace (x, y, vx, vy of 16 balls, %.17g) uploaded as a CI artifact and compared offline with a small script.
+
+| Run | Sim version | x86-64 digest | ARM64 digest | Result |
+| --- | --- | --- | --- | --- |
+| [46199614262](https://github.com/Kadir70-dev/Juniper-8Ball/actions/runs/46199614262) | 2 | ddb485b0aa9ad7c7 (matches the expected digest for eb7e746) | 64762fc224797a80 | differ |
+| [46199947904](https://github.com/Kadir70-dev/Juniper-8Ball/actions/runs/46199947904) | 2 + -ffp-contract=off | ddb485b0aa9ad7c7 | 64762fc224797a80 | differ, flag had no effect |
+| [46200207614](https://github.com/Kadir70-dev/Juniper-8Ball/actions/runs/46200207614) | 3 | 10490739eb400ffe | 10490739eb400ffe | identical, 1,785 ticks, 0 divergent |
+| [46200635783](https://github.com/Kadir70-dev/Juniper-8Ball/actions/runs/46200635783) | 5 | edc1a6016cde2a45 | edc1a6016cde2a45 | identical, 1,539 ticks, 0 divergent |
+
+Divergence analysis (version 2): the first differing value was at shot 0, tick 30 (the first rack impact), 7.1e-14; it grew to 3.9e-11 px / 2.2e-11 px/s in shot 0, 2.0e-9 / 1.9e-9 in shot 1 and 4.2e-8 px / 6.1e-8 px/s in shot 2. Same-architecture x86-64 CI and local traces were bit-identical. An x86 build with FMA contraction on diverged at the same tick, but forbidding contraction (-ffp-contract=off) did not fix ARM, so contraction was not the cause. The cause was libm: std::hypot (ball spacing, friction) and std::sin/cos (strike) are not bit-identical across libraries. Fix: the engine now uses only IEEE + - * / sqrt and fmod, has its own sin/cos (checked against libm to 1e-9 px/s over about 7,300 angles), and the build keeps -ffp-contract=off (CMake, check-offline.sh, CI). No tolerance was changed or added; replays are exact.
+Local digests are identical at -O0, -O2, -O3 -march=native and -O1 with ASan+UBSan.
+
+### Physics changes and fixtures (simulation version history)
+- v3: libm-free arithmetic (above).
+- v4: contact normal taken at the exact time of impact (positive root of |dp - dv tau| = 2R, tau capped at one micro-step). Measured with a cue ball hitting a stationary ball at offsets 2-18 px: cut-angle error was up to 0.8 deg at 400 px/s, 2.0 deg at 1,000 px/s and 4.5 deg at 1,400 px/s with discrete overlap; it is now below 0.001 deg at all of those. Fixture requires < 0.05 deg. Answer to the planned-work question: the high-speed micro-stepping fix prevents tunnelling but does not give correct contact angles; the time-of-impact normal does, for ball-ball contact.
+- v5: sliding phase. A struck cue ball, and any ball after an impact, feels twice the rolling drag until its speed falls to 5/7 of the start, then rolls with the previous drag law. Fixture checks the transition speed within 3 percent of 5/7 for powers 0.3, 0.6, 1.0, rolling drag factor 1.0 afterwards, monotone speed, and that a struck ball starts in the sliding phase. The constant 2x is not calibrated against real cloth or device feel; the cradle fixture threshold moved from 440 to 420 px because balls now travel slightly less.
+- Fixtures added: strike angles versus libm; cut angle; sliding to rolling; side spin antisymmetry, growth with spin and decay; rebound off the cushion beside the side pocket (restitution 0.85 within 0.06, sideways speed kept); capture reports the right pocket index and stops dead in all six pockets. Mutation checks (disable sliding, disable time-of-impact normal, disable spin throw) each fail the intended fixture or assertion.
+- Rules: 21 new Godot checks in client/rules_test.gd for break (3/4 rails, no contact, pot, scratch, 8 on the break, 8 plus scratch), open table (8 first, group assignment, scratch pot, early 8), closed table (opponent ball only, mixed, scratch, no rail), called 8 (correct pocket, wrong first contact, early, missed) and group-cleared detection. Mutating the break rail count, the called pocket check and group assignment on the break each fails a fixture. No rule bug was found.
+
+### Verification
+`bash scripts/check-offline.sh` (Linux x86-64, Godot 4.7.2): native fixtures pass, "Rule fixture failures: 0", "Rack completed from break in 16 shots. Player 2 wins the rack." Shot counts for this rack: 25 recorded earlier, 23 baseline, 19 at v2 and v3 (CI-verified digests above), 16 at v5. The count is evidence the rack completes, not a target.
+
+### Remaining gate 1 gaps (kept open)
+- Jaws are still a circular capture region (swept, phase independent, mouth half-width 17.3 px) with no jaw-tip geometry or jaw rebound shape; rebound fixtures only cover the cushion beside the mouth.
+- Ball-rail contact is a clamp, not analytic time of impact; at legal speed the position error is at most 2.9 px along the rail normal and the reflected speed is unaffected.
+- No top/back spin or cloth slip beyond the 5/7 phase; sliding drag constant and cushion restitution are uncalibrated.
+- Same-frame ties: first contact is the lowest ball number; the rules layer does not treat ties specially.
+- Touch/feel and device frame time are not part of this gate.
+Gate 1 stays open until the owner accepts the jaw and spin model; the locally testable work above is done and CI-verified.
+
+Next action: start gate 2 device-free work on branch feature/gate-2-mobile-offline (based on feature/gate-1-physics): five-language localization with right-to-left layout, four CPU levels, Android export configuration.
 
 ## Claude workflow handoff
-Verified `scripts/check-offline.sh` on Linux x86-64 with Godot 4.7.2: native tests, rules fixtures and a full rack pass; simulation version 2.
+Verified `scripts/check-offline.sh` on Linux x86-64 with Godot 4.7.2: native tests, rules fixtures and a full rack pass; simulation version 5; x86-64 and ARM64 CI replays identical.
