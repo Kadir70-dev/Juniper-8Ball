@@ -14,7 +14,7 @@ fi
 cp -R client "$tmp/client"
 mkdir -p "$tmp/client/.godot" "$tmp/data"
 printf '%s\n' res://pool.gdextension > "$tmp/client/.godot/extension_list.cfg"
-flags=(-std=c++20 -O2 -Wall -Wextra -Werror)
+flags=(-std=c++20 -O2 -Wall -Wextra -Werror -ffp-contract=off)
 "$compiler" "${flags[@]}" physics/pool.cpp tests/physics.cpp -o "$tmp/physics_test"
 "$tmp/physics_test"
 "$compiler" "${flags[@]}" -shared -fPIC physics/pool.cpp physics/adapter.cpp -o "$tmp/client/bin/libpool.so"
