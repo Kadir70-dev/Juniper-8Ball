@@ -44,7 +44,7 @@ Superseded by slice B below: ARM64 replay was run in CI (see slice B) and the op
 ## Gate 1 slice B — cross-architecture replay, time of impact, sliding/rolling, rules (2026-11-29, simulation version 5)
 Branch feature/gate-1-physics, pull request https://github.com/Kadir70-dev/Juniper-8Ball/pull/1 (open, not merged).
 
-### x86-64 versus ARM64 replay (GitHub-hosted ubuntu-24.04 and ubuntu-24.04-arm, g++ 13)
+### x86-64 versus ARM64 replay (GitHub-hosted ubuntu-24.04 and ubuntu-24.04-arm; the runners' g++ version is not printed in the job logs, local g++ is 13.3.0)
 Replay = three scripted shots, bit-exact digest over x/y/pocket of all balls, plus a per-tick trace (x, y, vx, vy of 16 balls, %.17g) uploaded as a CI artifact and compared offline with a small script.
 
 | Run | Sim version | x86-64 digest | ARM64 digest | Result |
