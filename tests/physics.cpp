@@ -1,5 +1,6 @@
 #include <initializer_list>
 #include "../physics/pool.h"
+#include "fixtures.h"
 #include <cassert>
 #include <cmath>
 #include <cstdio>
@@ -41,5 +42,6 @@ int main() {
     assert(pool_place(a,300,250));
     assert(std::abs(cushion(1)-cushion(0))>5);
     pool_free(a);pool_free(b);
-    std::printf("Collision, cushion, pocket, side spin, settling, input gates, scratch recovery passed. Same-build replay summed absolute delta = %.1f\n",delta);
+    if(fx::run_all()){std::printf("%d gate-1 fixture checks failed\n",fixture_failures);return 1;}
+    std::printf("Collision, cushion, pocket, side spin, settling, input gates, scratch recovery, high-speed, pocket-jaw and simultaneous-contact fixtures passed. Same-build replay summed absolute delta = %.1f\n",delta);
 }
