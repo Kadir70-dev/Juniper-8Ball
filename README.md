@@ -18,3 +18,6 @@ Use Godot 4.7.2 and a C++20 compiler. Run these from the project directory.
     bash play.sh --headless -s res://match_test.gd
 
 CMake targets are also provided. The tested route uses g++ directly. See docs for gameplay captures, shot-by-shot results, notices and milestone status.
+
+## Continue development with Claude Code
+Open the repository in Claude Code and enter `/ship-game`. The [development workflow](docs/development-workflow.md) covers offline play, mobile, online 1v1 and release preparation. To verify the offline baseline on Linux, run `bash scripts/check-offline.sh`.

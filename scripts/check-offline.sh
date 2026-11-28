@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+compiler=${CXX:-g++}
+engine=${GODOT_BIN:-godot}
+if [[ -z ${GODOT_BIN:-} && -x runtime/godot ]]; then engine="$PWD/runtime/godot"; fi
+version=$("$engine" --version)
+if [[ "$version" != 4.7.2.* ]]; then
+  echo "Expected Godot 4.7.2, found $version" >&2
+  exit 1
+fi
+cp -R client "$tmp/client"
+mkdir -p "$tmp/client/.godot" "$tmp/data"
+printf '%s\n' res://pool.gdextension > "$tmp/client/.godot/extension_list.cfg"
+flags=(-std=c++20 -O2 -Wall -Wextra -Werror)
+"$compiler" "${flags[@]}" physics/pool.cpp tests/physics.cpp -o "$tmp/physics_test"
+"$tmp/physics_test"
+"$compiler" "${flags[@]}" -shared -fPIC physics/pool.cpp physics/adapter.cpp -o "$tmp/client/bin/libpool.so"
+export XDG_DATA_HOME="$tmp/data"
+run_scene() {
+  local script=$1 marker=$2
+  timeout 90 "$engine" --headless --path "$tmp/client" -s "res://$script" 2>&1 | tee "$tmp/log"
+  if grep -Eq 'SCRIPT ERROR:|^ERROR:' "$tmp/log" || ! grep -Fq "$marker" "$tmp/log"; then
+    echo "Godot check failed for $script" >&2
+    return 1
+  fi
+}
+run_scene rules_test.gd 'Rule fixture failures: 0'
+run_scene match_test.gd 'Rack completed from break'

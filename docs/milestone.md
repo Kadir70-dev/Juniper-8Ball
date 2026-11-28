@@ -11,3 +11,6 @@ The Linux x86-64 game launches directly into a rack. Godot drives C++ at 120 tic
 
 ## Remaining work
 The initial physics uses bounded substeps and circular pocket captures. Analytic time-of-impact, shaped jaws, full sliding/rolling angular physics and device replay comparisons remain open. Single local runtime instance; one CPU level; English UI. Mobile builds, physical-device input/performance, AI difficulty tiers, localization/RTL, and store verification remain pending. Go authoritative online play with PostgreSQL and Redis, optional Kafka analytics, cosmetics, billing and ads belong to later milestones. No infrastructure has been deployed. No native mobile or production-capacity claims.
+
+## Claude workflow handoff
+Verified the new offline check on Linux x86-64 with Godot 4.7.2. Native tests passed, replay delta was 0.0, rules fixture failures were 0, and Player 2 won the automated rack in 25 shots. Next action: implement the high-speed, near-jaw and simultaneous-contact fixtures in gate 1 of docs/development-workflow.md.
