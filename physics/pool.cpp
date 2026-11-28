@@ -6,6 +6,17 @@
 struct Ball {double x=0,y=0,vx=0,vy=0,spin=0; int pocket=-1;};
 struct Pool {std::array<Ball,16> balls{}; int first=-1; unsigned rails=0; bool rail=false,moving=false;};
 constexpr double W=800,H=400,R=10,dt=1./480;
+// Replays must be bit-identical across architectures, so the engine uses only IEEE +,-,*,/,sqrt and fmod
+// (no libm hypot/sin/cos/pow, whose last bit differs between libraries) and is built with -ffp-contract=off.
+static double len(double x,double y){return std::sqrt(x*x+y*y);}
+static void sincos_det(double a,double &s,double &c){
+ constexpr double pi=3.14159265358979323846,half=pi/2,half_lo=6.123233995736766e-17;
+ a=std::fmod(a,2*pi);
+ double q=std::nearbyint(a/half),r=(a-q*half)-q*half_lo,r2=r*r;
+ double sn=r*(1+r2*(-1./6+r2*(1./120+r2*(-1./5040+r2*(1./362880+r2*(-1./39916800+r2*(1./6227020800.-r2/1307674368000.)))))));
+ double cs=1+r2*(-.5+r2*(1./24+r2*(-1./720+r2*(1./40320+r2*(-1./3628800+r2*(1./479001600-r2/87178291200.))))));
+ switch(((int(q)%4)+4)%4){case 0:s=sn;c=cs;break;case 1:s=cs;c=-sn;break;case 2:s=-sn;c=-cs;break;default:s=-cs;c=sn;}
+}
 constexpr double holes[6][2]={{0,0},{400,0},{800,0},{800,400},{400,400},{0,400}};
 extern "C" {
 Pool* pool_create(){auto p=new Pool;pool_rack(p);return p;}
@@ -17,8 +28,8 @@ void pool_rack(Pool* p){
 }
 static bool clear(Pool* p,int id,double x,double y){
  if(!std::isfinite(x+y)||x<R||x>W-R||y<R||y>H-R)return false;
- for(auto &h:holes)if(std::hypot(x-h[0],y-h[1])<24)return false;
- for(int i=0;i<16;i++){auto &b=p->balls[i];if(i!=id&&b.pocket<0&&std::hypot(b.x-x,b.y-y)<2*R+.01)return false;}
+ for(auto &h:holes)if(len(x-h[0],y-h[1])<24)return false;
+ for(int i=0;i<16;i++){auto &b=p->balls[i];if(i!=id&&b.pocket<0&&len(b.x-x,b.y-y)<2*R+.01)return false;}
  return true;
 }
 int pool_place(Pool* p,double x,double y){if(p->moving||!clear(p,0,x,y))return 0;p->balls[0]={x,y};return 1;}
@@ -32,13 +43,13 @@ int pool_respot_eight(Pool* p){for(int x=560;x<780;x++)if(clear(p,8,x,200)){p->b
 }
 int pool_strike(Pool* p,double a,double power,double spin){
  if(p->moving||p->balls[0].pocket>=0||!std::isfinite(a+power+spin)||power<=0||power>1||std::abs(spin)>1)return 0;
- auto &b=p->balls[0];b.vx=std::cos(a)*power*1400;b.vy=std::sin(a)*power*1400;b.spin=spin*120;
+ auto &b=p->balls[0];double s,co;sincos_det(a,s,co);b.vx=co*power*1400;b.vy=s*power*1400;b.spin=spin*120;
  p->first=-1;p->rails=0;p->rail=false;p->moving=true;return 1;
 }
 // Distance from point (px,py) to the segment (ax,ay)-(bx,by).
 static double seg_dist(double ax,double ay,double bx,double by,double px,double py){
  double dx=bx-ax,dy=by-ay,l=dx*dx+dy*dy,t=l>0?std::clamp(((px-ax)*dx+(py-ay)*dy)/l,0.,1.):0;
- return std::hypot(ax+t*dx-px,ay+t*dy-py);
+ return len(ax+t*dx-px,ay+t*dy-py);
 }
 // Ball motion, rails and pocket capture for one micro-step of length h.
 static void move_balls(Pool* p,double h){
@@ -53,8 +64,8 @@ static void move_balls(Pool* p,double h){
  if((b.x<R&&b.vx<0)||(b.x>W-R&&b.vx>0)){b.x=std::clamp(b.x,R,W-R);b.vy+=b.spin*(b.vx<0?1:-1)*.28;b.spin*=.5;b.vx*=-.85;rail=true;}
  if((b.y<R&&b.vy<0)||(b.y>H-R&&b.vy>0)){b.y=std::clamp(b.y,R,H-R);b.vx+=b.spin*(b.vy<0?-1:1)*.28;b.spin*=.5;b.vy*=-.85;rail=true;}
  if(rail&&p->first>=0){p->rail=true;if(i)p->rails|=1u<<i;}
- double speed=std::hypot(b.vx,b.vy);double k=speed>0?std::max(0.,1.-(74.+.13*speed)*h/speed):0;
- b.vx*=k;b.vy*=k;b.spin*=std::pow(.9992,h/dt);
+ double speed=len(b.vx,b.vy);double k=speed>0?std::max(0.,1.-(74.+.13*speed)*h/speed):0;
+ b.vx*=k;b.vy*=k;b.spin*=h==dt?.9992:1-.0008*(h/dt);
  }
 }
 // Ball-ball contacts are gathered first and solved together (projected Jacobi),
@@ -64,7 +75,7 @@ static void collide(Pool* p){
  std::array<Contact,120> c;int n=0;
  std::array<double,16> dx{},dy{};std::array<int,16> count{},active{};
  for(int i=0;i<16;i++)for(int j=i+1;j<16;j++){auto &a=p->balls[i];auto &b=p->balls[j];if(a.pocket>=0||b.pocket>=0)continue;
-  double x=b.x-a.x,y=b.y-a.y,d=std::hypot(x,y);if(d>=2*R)continue;
+  double x=b.x-a.x,y=b.y-a.y,d=len(x,y);if(d>=2*R)continue;
   double nx=d>1e-8?x/d:1,ny=d>1e-8?y/d:0,over=(2*R-d)*.5;
   dx[i]-=nx*over;dy[i]-=ny*over;dx[j]+=nx*over;dy[j]+=ny*over;count[i]++;count[j]++;
   c[n++]={i,j,nx,ny,(b.vx-a.vx)*nx+(b.vy-a.vy)*ny,0};
@@ -89,13 +100,13 @@ void pool_step(Pool* p){
  if(!p->moving)return;
  for(int sub=0;sub<4;sub++){
   // No ball travels more than half a radius per micro-step; at legal speeds this is exactly one step.
-  double fast=0;for(auto &b:p->balls)if(b.pocket<0)fast=std::max(fast,std::hypot(b.vx,b.vy));
+  double fast=0;for(auto &b:p->balls)if(b.pocket<0)fast=std::max(fast,len(b.vx,b.vy));
   int steps=std::clamp(int(std::ceil(fast*dt/(R*.5))),1,4096);
   for(int s=0;s<steps;s++){move_balls(p,dt/steps);collide(p);}
  }
  p->moving=false;for(auto &b:p->balls)if(b.pocket<0&&(b.vx||b.vy))p->moving=true;
 }
-int pool_version(){return 2;}
+int pool_version(){return 3;}
 int pool_set_ball(Pool* p,int id,double x,double y,double vx,double vy){
  if(id<0||id>15||!std::isfinite(x+y+vx+vy))return 0;
  p->balls[id]={x,y,vx,vy,0,-1};p->first=-1;p->rails=0;p->rail=false;

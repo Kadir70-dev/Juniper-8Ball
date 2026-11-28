@@ -29,6 +29,19 @@ inline double X(Pool* p, int i) { return pool_read(p, 0, i); }
 inline double Y(Pool* p, int i) { return pool_read(p, 1, i); }
 inline bool pocketed(Pool* p, int i) { return pool_read(p, 2, i) >= 0; }
 
+// ---- deterministic trigonometry -------------------------------------------
+// pool_strike uses the engine's own sin/cos (libm differs across architectures); it must still be accurate.
+inline void strike_angles() {
+    double worst = 0;
+    for (double a = -50; a <= 50; a += 0.0137) {
+        Pool* p = pool_create();
+        pool_strike(p, a, 1.0, 0);
+        worst = std::max({worst, std::abs(pool_read(p, 7, 0) - std::cos(a) * 1400), std::abs(pool_read(p, 8, 0) - std::sin(a) * 1400)});
+        pool_free(p);
+    }
+    CHECK(worst < 1e-9, "strike velocity differs from libm by %.3g px/s", worst);
+}
+
 // ---- high speed ---------------------------------------------------------
 inline void high_speed() {
     // Legal maximum break from every degree: nothing may leave the cloth, go non-finite or never settle.
@@ -221,7 +234,7 @@ inline void replay_report() {
 
 inline int run_all() {
     replay_report();
-    high_speed(); pocket_jaws(); simultaneous();
+    strike_angles(); high_speed(); pocket_jaws(); simultaneous();
     return fixture_failures;
 }
 }  // namespace fx
