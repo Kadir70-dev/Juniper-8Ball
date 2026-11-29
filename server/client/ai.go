@@ -112,6 +112,8 @@ func (c *Client) ChooseShot(attempt int) game.ShotInput {
 	}
 	// Deterministic wobble after repeated failures.
 	aim += float64(attempt%5) * 0.004 * float64(1-2*(attempt%2))
-	in.Angle = aim
+	// Round the aim to 1e-6 rad. Go's own math (Atan2, Hypot, fused multiply-add on arm64) can differ in the last bit between
+	// architectures; the engine does not, so only this input generator needs the rounding for matches to be comparable.
+	in.Angle = math.Round(aim*1e6) / 1e6
 	return in
 }
