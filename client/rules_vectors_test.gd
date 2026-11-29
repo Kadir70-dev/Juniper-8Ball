@@ -53,7 +53,6 @@ func _initialize():
 			failures+=1
 			print("MISMATCH %s: turn %d hand %s winner %d groups %s why '%s' respot %s | want turn %d hand %s winner %d groups %s why '%s' respot %s" % [c["name"],t.turn,t.hand,t.winner,t.groups,why,t.respots>0,int(e["turn"]),e["hand"],int(e["winner"]),e["groups"],e["why"],e["respot8"]])
 		n+=1
-		t.tone.free()
 		t.free()
 	print("Shared ruling vectors: %d cases, failures: %d" % [n,failures])
 	quit(1 if failures else 0)

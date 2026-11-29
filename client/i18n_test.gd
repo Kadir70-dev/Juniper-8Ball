@@ -63,7 +63,6 @@ func _initialize():
 	var english=table.note
 	table.lang="ar"
 	check(english=="Computer wins the rack." and table.note!=english and table.note.contains(table.T("computer")),"Note does not follow the language")
-	table.tone.free()
 	table.free()
 	print("I18N fixture failures: ",failures)
 	quit(1 if failures else 0)

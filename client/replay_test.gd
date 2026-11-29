@@ -8,6 +8,5 @@ func _initialize():
 	var ok=lines[0]=="REPLAY PASS"
 	if not ok: push_error("Replay runner reports "+lines[0])
 	print("Replay digest ",lines[2].substr(7)," version ",lines[1].substr(12,1))
-	table.tone.free()
 	table.free()
 	quit(0 if ok else 1)
