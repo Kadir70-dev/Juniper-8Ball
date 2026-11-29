@@ -5,6 +5,9 @@ extends RefCounted
 # use the table's own touch handlers; the shot is sent instead of struck.
 const ONLINE = preload("res://online.gd")
 const DEFAULT_URL = "ws://127.0.0.1:7778/ws"
+const DEFAULT_PORT = 7778
+const SERVER_FILE = "user://online_server.txt"
+const DIAG_FILE = "user://online_diag.txt"
 const CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
 var t: Node2D
 var active = false
@@ -22,7 +25,11 @@ var placed = false          # I placed the cue ball and must send the position w
 var peer_online = true
 var final_digest = ""
 var desync = false
-var shot_log = ""
+var last_seq = -1           # sequence number of the last accepted shot applied here
+var last_digest = ""       # the server's table digest after that shot
+var show_diag = false
+var diag_clock = 0.0
+var last_written = ""
 
 func _init(table:Node2D):
 	t=table
@@ -46,13 +53,35 @@ func _init(table:Node2D):
 			server_edit=edit
 			edit.position=Vector2(280,276)
 			edit.size=Vector2(480,38)
-			edit.text=arg("server",OS.get_environment("JUNIPER_SERVER") if OS.get_environment("JUNIPER_SERVER")!="" else DEFAULT_URL)
+			edit.text=arg("server",saved_server())
+			edit.placeholder_text="192.168.1.23"
 		else:
 			code_edit=edit
 			edit.position=Vector2(280,346)
 			edit.size=Vector2(230,40)
 			edit.max_length=8
 			edit.placeholder_text="ABCD"
+
+# What people type on a phone: "192.168.1.23", "192.168.1.23:7778" or a full ws:// address all work.
+static func normalize_url(raw:String) -> String:
+	var s=raw.strip_edges()
+	if s=="": return DEFAULT_URL
+	if not s.contains("://"): s="ws://"+s
+	var i=s.find("://")+3
+	var scheme=s.substr(0,i)
+	var rest=s.substr(i)
+	var slash=rest.find("/")
+	var hostport=rest if slash<0 else rest.substr(0,slash)
+	var path="/ws" if slash<0 or rest.substr(slash)=="/" else rest.substr(slash)
+	if not hostport.contains(":"): hostport+=":%d" % DEFAULT_PORT
+	return scheme+hostport+path
+
+static func saved_server() -> String:
+	if FileAccess.file_exists(SERVER_FILE):
+		var v=FileAccess.get_file_as_string(SERVER_FILE).strip_edges()
+		if v!="": return v
+	var env=OS.get_environment("JUNIPER_SERVER")
+	return env if env!="" else DEFAULT_URL
 
 static func arg(name:String,fallback:String="") -> String:
 	for a in OS.get_cmdline_user_args():
@@ -123,12 +152,27 @@ func join_room():
 
 func connect_to(code:String):
 	message=t.T("connecting")
-	net.create_or_join(server_edit.text.strip_edges(),code,"Player")
+	var url=normalize_url(server_edit.text)
+	server_edit.text=url
+	var f=FileAccess.open(SERVER_FILE,FileAccess.WRITE)   # remembered, so a phone only needs it typed once
+	if f:
+		f.store_string(url)
+		f.close()
+	net.create_or_join(url,code,"Player")
 	screen="waiting"
 	refresh()
 
 # ---- input ----------------------------------------------------------------------------
 func click(p:Vector2) -> bool:
+	if active and show_diag:
+		show_diag=false
+		t.queue_redraw()
+		return true
+	if active and screen=="play" and Rect2(430,60,190,56).has_point(p):
+		show_diag=true   # tap the room code / turn banner for the diagnostics panel
+		write_diag()
+		t.queue_redraw()
+		return true
 	if not active or screen=="play": return false
 	if screen=="waiting":
 		if Rect2(405,452,230,44).has_point(p):
@@ -155,13 +199,17 @@ func process(delta:float):
 	if not t.running and not queue.is_empty() and screen=="play":
 		begin(queue.pop_front())
 	if not net.events.is_empty() or t.running: t.queue_redraw()
+	diag_clock+=delta
+	if diag_clock>1.0:
+		diag_clock=0.0
+		write_diag()
 
 func handle(m:Dictionary):
 	match m["t"]:
 		"net":
 			match m["state"]:
 				"closed":
-					message=t.T("net_error")
+					message=t.T("net_error")+" "+net.url
 					screen="lobby"
 					refresh()
 				"reconnecting":
@@ -261,6 +309,8 @@ func restore(m:Dictionary):
 	net_hand=s["hand"]
 	t.hand=net_hand and t.turn==net.seat
 	applied=m["history"].size()
+	last_seq=applied-1
+	last_digest=m["digest"]
 	screen="play" if m["players"][0]!="" and m["players"][1]!="" else "waiting"
 	peer_online=true
 	refresh()
@@ -310,6 +360,8 @@ func finish():
 	applied+=1
 	var local=digest()
 	var ok=local==res["digest"]
+	last_seq=res["seq"]
+	last_digest=res["digest"]
 	if not ok:
 		desync=true
 		net.note("DESYNC at shot %d: server %s, local %s" % [res["seq"],res["digest"],local])
@@ -357,6 +409,9 @@ func placed_ball():
 # ---- drawing --------------------------------------------------------------------------
 func draw():
 	if not active: return
+	if show_diag:
+		draw_diag()
+		return
 	if screen=="play":
 		t.label(Vector2(448,80),net.room,13,t.MUTE,150,true)
 		var mine=t.turn==net.seat
@@ -382,3 +437,42 @@ func draw():
 	t.panel(Rect2(530,404,230,48),Color("#2c4a41"),8)
 	t.label(Vector2(530,436),t.T("back"),18,t.INK,230,true)
 	t.label(Vector2(280,486),message,16,t.GOLD,480)
+
+# ---- diagnostics -------------------------------------------------------------------------
+# Everything needed to report a problem: tap the room code or turn banner while playing. The same text is written to
+# user://online_diag.txt (every second, when it changes) and each event is printed with an ONLINE prefix (adb logcat -s godot).
+func diag_lines() -> Array:
+	var info="unknown"
+	if FileAccess.file_exists("res://build_info.txt"): info=FileAccess.get_file_as_string("res://build_info.txt").strip_edges().replace("\n"," ")
+	var local=digest() if t.engine.is_valid() else "-"
+	return ["Room code: %s" % (net.room if net.room!="" else "-"),
+		"Seat: %s" % (("%d (Player %d)" % [net.seat,net.seat+1]) if net.seat>=0 else "none"),
+		"Status: %s   screen: %s   opponent connected: %s" % [net.status,screen,"yes" if peer_online else "NO"],
+		"Server: %s" % (net.url if net.url!="" else "-"),
+		"Players: %s / %s" % [net.players[0],net.players[1]],
+		"Last accepted shot: %s   shots applied here: %d" % [("#%d" % last_seq) if last_seq>=0 else "none yet",applied],
+		"Server digest after it: %s" % (last_digest if last_digest!="" else "-"),
+		"Local table digest:     %s  %s" % [local,"(matches)" if last_digest=="" or local==last_digest or t.running or not queue.is_empty() else "(MISMATCH)"],
+		"Shot waiting for a reply: %s" % (("seq %d" % int(net.pending["seq"])) if not net.pending.is_empty() else "none"),
+		"Turn: seat %d   winner: %d   ball in hand: %s" % [t.turn,t.winner,"yes" if net_hand else "no"],
+		"Last problem: %s" % (net.last_error if net.last_error!="" else "none"),
+		"Build: %s" % info]
+
+func write_diag():
+	if not active: return
+	var text="\n".join(diag_lines())+"\n"
+	if text==last_written: return
+	last_written=text
+	var f=FileAccess.open(DIAG_FILE,FileAccess.WRITE)
+	if f:
+		f.store_string(Time.get_datetime_string_from_system(true)+" UTC\n"+text)
+		f.close()
+
+func draw_diag():
+	t.draw_rect(Rect2(0,0,1040,690),Color(0,0,0,.72))
+	t.panel(Rect2(120,120,800,430),Color("#142924"),14)
+	t.label(Vector2(150,160),"Diagnostics (tap to close)",22,t.GOLD,740)
+	var y=200
+	for line in diag_lines():
+		t.label(Vector2(150,y),line,16,t.INK,740)
+		y+=27
