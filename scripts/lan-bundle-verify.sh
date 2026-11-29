@@ -89,7 +89,7 @@ for name, text in (("desktop", host), ("phone stand-in", phone)):
 dis = [i for i, e in enumerate(trace) if e["ev"] == "disconnect" and e["seat"] == 1]
 rej = [i for i, e in enumerate(trace) if e["ev"] == "rejoin" and e["seat"] == 1]
 check(bool(dis) and bool(rej) and rej[0] > dis[0], "server saw the phone go silent, then rejoin with its saved seat")
-check(re.search(r"restored \d+ shots; seat 1, turn \d, .*: OK", phone) is not None, "phone stand-in rebuilt the table from history and the digest matched")
+check(re.search(r"restored \d+ shots; seat 1, turn \d; local digest ([0-9a-f]{16}), server digest \1: OK", phone) is not None, "phone stand-in rebuilt the table from history and the digest matched")
 check(re.search(r"connecting to ws://[0-9.]+:\d+/ws as Player", phone) is not None, "phone stand-in was given a bare address and used the normalised ws://HOST:PORT/ws")
 check(not [e for e in trace if e["ev"] == "shot_rejected"], "no shot was rejected")
 st = open(f"{out}/status.txt").read()
