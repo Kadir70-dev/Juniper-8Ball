@@ -24,11 +24,15 @@ if [ "${1:-run}" = status ]; then
 fi
 
 # Private IPv4 addresses of this laptop (the phone must be on the same Wi-Fi as one of them).
-mapfile -t ips < <(ip -4 -o addr show scope global 2>/dev/null | awk '{split($4,a,"/"); print a[1]}' | grep -E '^(10\.|192\.168\.|172\.(1[6-9]|2[0-9]|3[01])\.)')
+# Virtual interfaces (Docker, VMs, containers, tunnels) are skipped: the phone can only reach a real Wi-Fi or Ethernet address.
+mapfile -t ips < <(ip -4 -o addr show scope global 2>/dev/null | awk '{split($4,a,"/"); print $2, a[1]}' \
+  | grep -vE '^(docker|br-|veth|virbr|lxc|cni|flannel|tun|tap|tailscale|wg|zt)' | awk '{print $2}' \
+  | grep -E '^(10\.|192\.168\.|172\.(1[6-9]|2[0-9]|3[01])\.)')
 main_ip=$(ip -4 route get 1.1.1.1 2>/dev/null | sed -n 's/.* src \([0-9.]*\).*/\1/p' | head -1)
 [ -n "$main_ip" ] || main_ip=${ips[0]:-}
 
-"$here/bin/juniperd" -addr "" -ws "0.0.0.0:$port" -ping "${JUNIPER_PING:-10s}" -idle "${JUNIPER_IDLE:-30s}" -trace "$trace" > "$here/logs/server.log" 2>&1 &
+# The server listens on this laptop's network interfaces; without a router port forward it is reachable only from your own Wi-Fi.
+"$here/bin/juniperd" -addr "" -ws "${JUNIPER_BIND:-0.0.0.0}:$port" -ping "${JUNIPER_PING:-10s}" -idle "${JUNIPER_IDLE:-30s}" -trace "$trace" > "$here/logs/server.log" 2>&1 &
 server=$!
 cleanup() { kill "$server" 2>/dev/null || true; wait "$server" 2>/dev/null || true; }
 trap cleanup EXIT INT TERM
