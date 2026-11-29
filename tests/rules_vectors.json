@@ -1,0 +1,1219 @@
+{
+ "version": 1,
+ "description": "Shared rulings: client/Table.gd resolve_shot (Godot) and server/game Resolve (Go) must agree on every case. Fields: inputs describe one finished shot; expect is the resulting turn state.",
+ "cases": [
+  {
+   "name": "break: four rails and no pot is legal",
+   "opening": true,
+   "groups": [
+    0,
+    0
+   ],
+   "turn": 0,
+   "on_black": false,
+   "called": -1,
+   "first": 1,
+   "rail": true,
+   "rails": 4,
+   "pots": [],
+   "holes": {},
+   "expect": {
+    "turn": 1,
+    "hand": false,
+    "winner": -1,
+    "groups": [
+     0,
+     0
+    ],
+    "why": "",
+    "respot8": false
+   }
+  },
+  {
+   "name": "break: three rails and no pot is illegal",
+   "opening": true,
+   "groups": [
+    0,
+    0
+   ],
+   "turn": 0,
+   "on_black": false,
+   "called": -1,
+   "first": 1,
+   "rail": true,
+   "rails": 3,
+   "pots": [],
+   "holes": {},
+   "expect": {
+    "turn": 1,
+    "hand": true,
+    "winner": -1,
+    "groups": [
+     0,
+     0
+    ],
+    "why": "break",
+    "respot8": false
+   }
+  },
+  {
+   "name": "break: no contact is illegal",
+   "opening": true,
+   "groups": [
+    0,
+    0
+   ],
+   "turn": 0,
+   "on_black": false,
+   "called": -1,
+   "first": -1,
+   "rail": false,
+   "rails": 0,
+   "pots": [],
+   "holes": {},
+   "expect": {
+    "turn": 1,
+    "hand": true,
+    "winner": -1,
+    "groups": [
+     0,
+     0
+    ],
+    "why": "break",
+    "respot8": false
+   }
+  },
+  {
+   "name": "break: player 2 illegal break gives player 1 the hand",
+   "opening": true,
+   "groups": [
+    0,
+    0
+   ],
+   "turn": 1,
+   "on_black": false,
+   "called": -1,
+   "first": 1,
+   "rail": true,
+   "rails": 2,
+   "pots": [],
+   "holes": {},
+   "expect": {
+    "turn": 0,
+    "hand": true,
+    "winner": -1,
+    "groups": [
+     0,
+     0
+    ],
+    "why": "break",
+    "respot8": false
+   }
+  },
+  {
+   "name": "break: legal pot keeps the turn and leaves the table open",
+   "opening": true,
+   "groups": [
+    0,
+    0
+   ],
+   "turn": 0,
+   "on_black": false,
+   "called": -1,
+   "first": 1,
+   "rail": true,
+   "rails": 1,
+   "pots": [
+    3
+   ],
+   "holes": {},
+   "expect": {
+    "turn": 0,
+    "hand": false,
+    "winner": -1,
+    "groups": [
+     0,
+     0
+    ],
+    "why": "",
+    "respot8": false
+   }
+  },
+  {
+   "name": "break: stripe pot also leaves the table open",
+   "opening": true,
+   "groups": [
+    0,
+    0
+   ],
+   "turn": 0,
+   "on_black": false,
+   "called": -1,
+   "first": 9,
+   "rail": true,
+   "rails": 1,
+   "pots": [
+    11
+   ],
+   "holes": {},
+   "expect": {
+    "turn": 0,
+    "hand": false,
+    "winner": -1,
+    "groups": [
+     0,
+     0
+    ],
+    "why": "",
+    "respot8": false
+   }
+  },
+  {
+   "name": "break: scratch loses the turn, no groups",
+   "opening": true,
+   "groups": [
+    0,
+    0
+   ],
+   "turn": 0,
+   "on_black": false,
+   "called": -1,
+   "first": 1,
+   "rail": true,
+   "rails": 1,
+   "pots": [
+    3,
+    0
+   ],
+   "holes": {},
+   "expect": {
+    "turn": 1,
+    "hand": true,
+    "winner": -1,
+    "groups": [
+     0,
+     0
+    ],
+    "why": "scratch",
+    "respot8": false
+   }
+  },
+  {
+   "name": "break: scratch alone is a scratch foul",
+   "opening": true,
+   "groups": [
+    0,
+    0
+   ],
+   "turn": 0,
+   "on_black": false,
+   "called": -1,
+   "first": 1,
+   "rail": true,
+   "rails": 4,
+   "pots": [
+    0
+   ],
+   "holes": {},
+   "expect": {
+    "turn": 1,
+    "hand": true,
+    "winner": -1,
+    "groups": [
+     0,
+     0
+    ],
+    "why": "scratch",
+    "respot8": false
+   }
+  },
+  {
+   "name": "break: legal 8 is respotted without a result",
+   "opening": true,
+   "groups": [
+    0,
+    0
+   ],
+   "turn": 0,
+   "on_black": false,
+   "called": -1,
+   "first": 1,
+   "rail": true,
+   "rails": 4,
+   "pots": [
+    8
+   ],
+   "holes": {},
+   "expect": {
+    "turn": 0,
+    "hand": false,
+    "winner": -1,
+    "groups": [
+     0,
+     0
+    ],
+    "why": "",
+    "respot8": true
+   }
+  },
+  {
+   "name": "break: 8 plus scratch respots and fouls",
+   "opening": true,
+   "groups": [
+    0,
+    0
+   ],
+   "turn": 0,
+   "on_black": false,
+   "called": -1,
+   "first": 1,
+   "rail": true,
+   "rails": 4,
+   "pots": [
+    8,
+    0
+   ],
+   "holes": {},
+   "expect": {
+    "turn": 1,
+    "hand": true,
+    "winner": -1,
+    "groups": [
+     0,
+     0
+    ],
+    "why": "scratch",
+    "respot8": true
+   }
+  },
+  {
+   "name": "scratch on an open table gives ball in hand",
+   "opening": false,
+   "groups": [
+    0,
+    0
+   ],
+   "turn": 0,
+   "on_black": false,
+   "called": -1,
+   "first": 3,
+   "rail": true,
+   "rails": 4,
+   "pots": [
+    0
+   ],
+   "holes": {},
+   "expect": {
+    "turn": 1,
+    "hand": true,
+    "winner": -1,
+    "groups": [
+     0,
+     0
+    ],
+    "why": "scratch",
+    "respot8": false
+   }
+  },
+  {
+   "name": "scratch after potting does not assign groups",
+   "opening": false,
+   "groups": [
+    0,
+    0
+   ],
+   "turn": 0,
+   "on_black": false,
+   "called": -1,
+   "first": 3,
+   "rail": true,
+   "rails": 4,
+   "pots": [
+    3,
+    0
+   ],
+   "holes": {},
+   "expect": {
+    "turn": 1,
+    "hand": true,
+    "winner": -1,
+    "groups": [
+     0,
+     0
+    ],
+    "why": "scratch",
+    "respot8": false
+   }
+  },
+  {
+   "name": "scratch on a closed table passes the turn with ball in hand",
+   "opening": false,
+   "groups": [
+    1,
+    2
+   ],
+   "turn": 0,
+   "on_black": false,
+   "called": -1,
+   "first": 3,
+   "rail": true,
+   "rails": 4,
+   "pots": [
+    3,
+    0
+   ],
+   "holes": {},
+   "expect": {
+    "turn": 1,
+    "hand": true,
+    "winner": -1,
+    "groups": [
+     1,
+     2
+    ],
+    "why": "scratch",
+    "respot8": false
+   }
+  },
+  {
+   "name": "player 2 scratch gives player 1 the hand",
+   "opening": false,
+   "groups": [
+    1,
+    2
+   ],
+   "turn": 1,
+   "on_black": false,
+   "called": -1,
+   "first": 12,
+   "rail": true,
+   "rails": 4,
+   "pots": [
+    0
+   ],
+   "holes": {},
+   "expect": {
+    "turn": 0,
+    "hand": true,
+    "winner": -1,
+    "groups": [
+     1,
+     2
+    ],
+    "why": "scratch",
+    "respot8": false
+   }
+  },
+  {
+   "name": "legal pot keeps the turn without ball in hand",
+   "opening": false,
+   "groups": [
+    1,
+    2
+   ],
+   "turn": 0,
+   "on_black": false,
+   "called": -1,
+   "first": 3,
+   "rail": true,
+   "rails": 4,
+   "pots": [
+    3
+   ],
+   "holes": {},
+   "expect": {
+    "turn": 0,
+    "hand": false,
+    "winner": -1,
+    "groups": [
+     1,
+     2
+    ],
+    "why": "",
+    "respot8": false
+   }
+  },
+  {
+   "name": "miss without a foul passes the turn without ball in hand",
+   "opening": false,
+   "groups": [
+    1,
+    2
+   ],
+   "turn": 0,
+   "on_black": false,
+   "called": -1,
+   "first": 3,
+   "rail": true,
+   "rails": 4,
+   "pots": [],
+   "holes": {},
+   "expect": {
+    "turn": 1,
+    "hand": false,
+    "winner": -1,
+    "groups": [
+     1,
+     2
+    ],
+    "why": "",
+    "respot8": false
+   }
+  },
+  {
+   "name": "no rail after contact and no pot is a foul",
+   "opening": false,
+   "groups": [
+    1,
+    2
+   ],
+   "turn": 0,
+   "on_black": false,
+   "called": -1,
+   "first": 3,
+   "rail": false,
+   "rails": 4,
+   "pots": [],
+   "holes": {},
+   "expect": {
+    "turn": 1,
+    "hand": true,
+    "winner": -1,
+    "groups": [
+     1,
+     2
+    ],
+    "why": "rail",
+    "respot8": false
+   }
+  },
+  {
+   "name": "no contact at all is a foul",
+   "opening": false,
+   "groups": [
+    1,
+    2
+   ],
+   "turn": 0,
+   "on_black": false,
+   "called": -1,
+   "first": -1,
+   "rail": false,
+   "rails": 4,
+   "pots": [],
+   "holes": {},
+   "expect": {
+    "turn": 1,
+    "hand": true,
+    "winner": -1,
+    "groups": [
+     1,
+     2
+    ],
+    "why": "first",
+    "respot8": false
+   }
+  },
+  {
+   "name": "first potted ball assigns groups (stripe first)",
+   "opening": false,
+   "groups": [
+    0,
+    0
+   ],
+   "turn": 0,
+   "on_black": false,
+   "called": -1,
+   "first": 3,
+   "rail": true,
+   "rails": 4,
+   "pots": [
+    10,
+    3
+   ],
+   "holes": {},
+   "expect": {
+    "turn": 0,
+    "hand": false,
+    "winner": -1,
+    "groups": [
+     2,
+     1
+    ],
+    "why": "",
+    "respot8": false
+   }
+  },
+  {
+   "name": "potting a solid assigns solids to the shooter",
+   "opening": false,
+   "groups": [
+    0,
+    0
+   ],
+   "turn": 0,
+   "on_black": false,
+   "called": -1,
+   "first": 2,
+   "rail": true,
+   "rails": 4,
+   "pots": [
+    2
+   ],
+   "holes": {},
+   "expect": {
+    "turn": 0,
+    "hand": false,
+    "winner": -1,
+    "groups": [
+     1,
+     2
+    ],
+    "why": "",
+    "respot8": false
+   }
+  },
+  {
+   "name": "player 2 potting a solid takes solids",
+   "opening": false,
+   "groups": [
+    0,
+    0
+   ],
+   "turn": 1,
+   "on_black": false,
+   "called": -1,
+   "first": 5,
+   "rail": true,
+   "rails": 4,
+   "pots": [
+    5
+   ],
+   "holes": {},
+   "expect": {
+    "turn": 1,
+    "hand": false,
+    "winner": -1,
+    "groups": [
+     2,
+     1
+    ],
+    "why": "",
+    "respot8": false
+   }
+  },
+  {
+   "name": "player 2 potting a stripe takes stripes",
+   "opening": false,
+   "groups": [
+    0,
+    0
+   ],
+   "turn": 1,
+   "on_black": false,
+   "called": -1,
+   "first": 12,
+   "rail": true,
+   "rails": 4,
+   "pots": [
+    12
+   ],
+   "holes": {},
+   "expect": {
+    "turn": 1,
+    "hand": false,
+    "winner": -1,
+    "groups": [
+     1,
+     2
+    ],
+    "why": "",
+    "respot8": false
+   }
+  },
+  {
+   "name": "groups are not assigned on a miss",
+   "opening": false,
+   "groups": [
+    0,
+    0
+   ],
+   "turn": 0,
+   "on_black": false,
+   "called": -1,
+   "first": 3,
+   "rail": true,
+   "rails": 4,
+   "pots": [],
+   "holes": {},
+   "expect": {
+    "turn": 1,
+    "hand": false,
+    "winner": -1,
+    "groups": [
+     0,
+     0
+    ],
+    "why": "",
+    "respot8": false
+   }
+  },
+  {
+   "name": "groups are not assigned on a foul pot",
+   "opening": false,
+   "groups": [
+    0,
+    0
+   ],
+   "turn": 0,
+   "on_black": false,
+   "called": -1,
+   "first": 8,
+   "rail": true,
+   "rails": 4,
+   "pots": [
+    3
+   ],
+   "holes": {},
+   "expect": {
+    "turn": 1,
+    "hand": true,
+    "winner": -1,
+    "groups": [
+     0,
+     0
+    ],
+    "why": "first",
+    "respot8": false
+   }
+  },
+  {
+   "name": "open table: hitting the 8 first is a foul",
+   "opening": false,
+   "groups": [
+    0,
+    0
+   ],
+   "turn": 0,
+   "on_black": false,
+   "called": -1,
+   "first": 8,
+   "rail": true,
+   "rails": 4,
+   "pots": [],
+   "holes": {},
+   "expect": {
+    "turn": 1,
+    "hand": true,
+    "winner": -1,
+    "groups": [
+     0,
+     0
+    ],
+    "why": "first",
+    "respot8": false
+   }
+  },
+  {
+   "name": "closed table: hitting the opponent's ball first is a foul",
+   "opening": false,
+   "groups": [
+    1,
+    2
+   ],
+   "turn": 0,
+   "on_black": false,
+   "called": -1,
+   "first": 12,
+   "rail": true,
+   "rails": 4,
+   "pots": [],
+   "holes": {},
+   "expect": {
+    "turn": 1,
+    "hand": true,
+    "winner": -1,
+    "groups": [
+     1,
+     2
+    ],
+    "why": "first",
+    "respot8": false
+   }
+  },
+  {
+   "name": "closed table: hitting the 8 first before the group is clear is a foul",
+   "opening": false,
+   "groups": [
+    1,
+    2
+   ],
+   "turn": 0,
+   "on_black": false,
+   "called": -1,
+   "first": 8,
+   "rail": true,
+   "rails": 4,
+   "pots": [],
+   "holes": {},
+   "expect": {
+    "turn": 1,
+    "hand": true,
+    "winner": -1,
+    "groups": [
+     1,
+     2
+    ],
+    "why": "first",
+    "respot8": false
+   }
+  },
+  {
+   "name": "wrong first contact keeps no turn even if own ball drops",
+   "opening": false,
+   "groups": [
+    1,
+    2
+   ],
+   "turn": 0,
+   "on_black": false,
+   "called": -1,
+   "first": 12,
+   "rail": true,
+   "rails": 4,
+   "pots": [
+    3
+   ],
+   "holes": {},
+   "expect": {
+    "turn": 1,
+    "hand": true,
+    "winner": -1,
+    "groups": [
+     1,
+     2
+    ],
+    "why": "first",
+    "respot8": false
+   }
+  },
+  {
+   "name": "on the 8: hitting another ball first is a foul",
+   "opening": false,
+   "groups": [
+    1,
+    2
+   ],
+   "turn": 0,
+   "on_black": true,
+   "called": 3,
+   "first": 3,
+   "rail": true,
+   "rails": 4,
+   "pots": [],
+   "holes": {},
+   "expect": {
+    "turn": 1,
+    "hand": true,
+    "winner": -1,
+    "groups": [
+     1,
+     2
+    ],
+    "why": "first",
+    "respot8": false
+   }
+  },
+  {
+   "name": "on the 8: no contact is a foul",
+   "opening": false,
+   "groups": [
+    1,
+    2
+   ],
+   "turn": 0,
+   "on_black": true,
+   "called": 3,
+   "first": -1,
+   "rail": false,
+   "rails": 4,
+   "pots": [],
+   "holes": {},
+   "expect": {
+    "turn": 1,
+    "hand": true,
+    "winner": -1,
+    "groups": [
+     1,
+     2
+    ],
+    "why": "first",
+    "respot8": false
+   }
+  },
+  {
+   "name": "potting only the opponent's ball passes the turn without a foul",
+   "opening": false,
+   "groups": [
+    1,
+    2
+   ],
+   "turn": 0,
+   "on_black": false,
+   "called": -1,
+   "first": 3,
+   "rail": true,
+   "rails": 4,
+   "pots": [
+    12
+   ],
+   "holes": {},
+   "expect": {
+    "turn": 1,
+    "hand": false,
+    "winner": -1,
+    "groups": [
+     1,
+     2
+    ],
+    "why": "",
+    "respot8": false
+   }
+  },
+  {
+   "name": "own ball plus opponent ball keeps the turn",
+   "opening": false,
+   "groups": [
+    1,
+    2
+   ],
+   "turn": 0,
+   "on_black": false,
+   "called": -1,
+   "first": 3,
+   "rail": true,
+   "rails": 4,
+   "pots": [
+    3,
+    12
+   ],
+   "holes": {},
+   "expect": {
+    "turn": 0,
+    "hand": false,
+    "winner": -1,
+    "groups": [
+     1,
+     2
+    ],
+    "why": "",
+    "respot8": false
+   }
+  },
+  {
+   "name": "called 8 in the called pocket wins",
+   "opening": false,
+   "groups": [
+    1,
+    2
+   ],
+   "turn": 0,
+   "on_black": true,
+   "called": 3,
+   "first": 8,
+   "rail": true,
+   "rails": 4,
+   "pots": [
+    8
+   ],
+   "holes": {
+    "8": 3
+   },
+   "expect": {
+    "turn": 0,
+    "hand": false,
+    "winner": 0,
+    "groups": [
+     1,
+     2
+    ],
+    "why": "",
+    "respot8": false
+   }
+  },
+  {
+   "name": "player 2 called 8 in the called pocket wins",
+   "opening": false,
+   "groups": [
+    1,
+    2
+   ],
+   "turn": 1,
+   "on_black": true,
+   "called": 0,
+   "first": 8,
+   "rail": true,
+   "rails": 4,
+   "pots": [
+    8
+   ],
+   "holes": {
+    "8": 0
+   },
+   "expect": {
+    "turn": 1,
+    "hand": false,
+    "winner": 1,
+    "groups": [
+     1,
+     2
+    ],
+    "why": "",
+    "respot8": false
+   }
+  },
+  {
+   "name": "called 8 in the wrong pocket loses",
+   "opening": false,
+   "groups": [
+    1,
+    2
+   ],
+   "turn": 0,
+   "on_black": true,
+   "called": 4,
+   "first": 8,
+   "rail": true,
+   "rails": 4,
+   "pots": [
+    8
+   ],
+   "holes": {
+    "8": 3
+   },
+   "expect": {
+    "turn": 0,
+    "hand": false,
+    "winner": 1,
+    "groups": [
+     1,
+     2
+    ],
+    "why": "",
+    "respot8": false
+   }
+  },
+  {
+   "name": "player 2 wrong pocket loses to player 1",
+   "opening": false,
+   "groups": [
+    1,
+    2
+   ],
+   "turn": 1,
+   "on_black": true,
+   "called": 1,
+   "first": 8,
+   "rail": true,
+   "rails": 4,
+   "pots": [
+    8
+   ],
+   "holes": {
+    "8": 2
+   },
+   "expect": {
+    "turn": 1,
+    "hand": false,
+    "winner": 0,
+    "groups": [
+     1,
+     2
+    ],
+    "why": "",
+    "respot8": false
+   }
+  },
+  {
+   "name": "8 after hitting another ball first loses",
+   "opening": false,
+   "groups": [
+    1,
+    2
+   ],
+   "turn": 0,
+   "on_black": true,
+   "called": 3,
+   "first": 3,
+   "rail": true,
+   "rails": 4,
+   "pots": [
+    8
+   ],
+   "holes": {
+    "8": 3
+   },
+   "expect": {
+    "turn": 0,
+    "hand": false,
+    "winner": 1,
+    "groups": [
+     1,
+     2
+    ],
+    "why": "",
+    "respot8": false
+   }
+  },
+  {
+   "name": "8 with a scratch loses",
+   "opening": false,
+   "groups": [
+    1,
+    2
+   ],
+   "turn": 0,
+   "on_black": true,
+   "called": 3,
+   "first": 8,
+   "rail": true,
+   "rails": 4,
+   "pots": [
+    8,
+    0
+   ],
+   "holes": {
+    "8": 3
+   },
+   "expect": {
+    "turn": 0,
+    "hand": false,
+    "winner": 1,
+    "groups": [
+     1,
+     2
+    ],
+    "why": "",
+    "respot8": false
+   }
+  },
+  {
+   "name": "8 before the group is cleared loses",
+   "opening": false,
+   "groups": [
+    1,
+    2
+   ],
+   "turn": 0,
+   "on_black": false,
+   "called": -1,
+   "first": 8,
+   "rail": true,
+   "rails": 4,
+   "pots": [
+    8
+   ],
+   "holes": {
+    "8": 3
+   },
+   "expect": {
+    "turn": 0,
+    "hand": false,
+    "winner": 1,
+    "groups": [
+     1,
+     2
+    ],
+    "why": "",
+    "respot8": false
+   }
+  },
+  {
+   "name": "8 on an open table loses",
+   "opening": false,
+   "groups": [
+    0,
+    0
+   ],
+   "turn": 0,
+   "on_black": false,
+   "called": -1,
+   "first": 8,
+   "rail": true,
+   "rails": 4,
+   "pots": [
+    8
+   ],
+   "holes": {},
+   "expect": {
+    "turn": 0,
+    "hand": false,
+    "winner": 1,
+    "groups": [
+     0,
+     0
+    ],
+    "why": "",
+    "respot8": false
+   }
+  },
+  {
+   "name": "missing the called 8 just passes the turn",
+   "opening": false,
+   "groups": [
+    1,
+    2
+   ],
+   "turn": 0,
+   "on_black": true,
+   "called": 3,
+   "first": 8,
+   "rail": true,
+   "rails": 4,
+   "pots": [],
+   "holes": {},
+   "expect": {
+    "turn": 1,
+    "hand": false,
+    "winner": -1,
+    "groups": [
+     1,
+     2
+    ],
+    "why": "",
+    "respot8": false
+   }
+  },
+  {
+   "name": "8 potted without a rail-less foul still counts as a win",
+   "opening": false,
+   "groups": [
+    1,
+    2
+   ],
+   "turn": 0,
+   "on_black": true,
+   "called": 5,
+   "first": 8,
+   "rail": true,
+   "rails": 4,
+   "pots": [
+    8
+   ],
+   "holes": {
+    "8": 5
+   },
+   "expect": {
+    "turn": 0,
+    "hand": false,
+    "winner": 0,
+    "groups": [
+     1,
+     2
+    ],
+    "why": "",
+    "respot8": false
+   }
+  }
+ ]
+}

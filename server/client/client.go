@@ -9,13 +9,16 @@ import (
 	"net"
 	"time"
 
+	"github.com/gorilla/websocket"
+
 	"juniper/server/engine"
 	"juniper/server/game"
 	"juniper/server/proto"
 )
 
 type Client struct {
-	conn   net.Conn
+	send   func(proto.Msg) error
+	drop   func()
 	in     chan proto.Msg
 	Table  *engine.Table
 	Name   string
@@ -27,12 +30,23 @@ type Client struct {
 	Final  *game.Result
 }
 
+func newClient(name string) *Client {
+	return &Client{in: make(chan proto.Msg, 1024), Table: engine.New(), Name: name, Seat: -1}
+}
+
+// Dial connects over JSON lines on TCP (the headless regression transport).
 func Dial(addr, name string) (*Client, error) {
 	nc, err := net.Dial("tcp", addr)
 	if err != nil {
 		return nil, err
 	}
-	c := &Client{conn: nc, in: make(chan proto.Msg, 1024), Table: engine.New(), Name: name, Seat: -1}
+	c := newClient(name)
+	c.drop = func() { nc.Close() }
+	c.send = func(m proto.Msg) error {
+		b, _ := json.Marshal(m)
+		_, err := nc.Write(append(b, '\n'))
+		return err
+	}
 	go func() {
 		sc := bufio.NewScanner(nc)
 		sc.Buffer(make([]byte, 64*1024), 1<<20)
@@ -47,16 +61,42 @@ func Dial(addr, name string) (*Client, error) {
 	return c, nil
 }
 
-func (c *Client) Close() { c.conn.Close(); c.Table.Close() }
+// DialWS connects over binary WebSocket with the protobuf protocol, e.g. ws://127.0.0.1:7778/ws.
+func DialWS(url, name string) (*Client, error) {
+	ws, _, err := websocket.DefaultDialer.Dial(url, nil)
+	if err != nil {
+		return nil, err
+	}
+	c := newClient(name)
+	c.drop = func() { ws.Close() }
+	c.send = func(m proto.Msg) error {
+		b, err := proto.MarshalPB(m)
+		if err != nil {
+			return err
+		}
+		return ws.WriteMessage(websocket.BinaryMessage, b)
+	}
+	go func() {
+		for {
+			_, data, err := ws.ReadMessage()
+			if err != nil {
+				close(c.in)
+				return
+			}
+			if m, err := proto.UnmarshalPB(data); err == nil {
+				c.in <- m
+			}
+		}
+	}()
+	return c, nil
+}
+
+func (c *Client) Close() { c.drop(); c.Table.Close() }
 
 // Drop closes the connection without touching local state (a simulated network loss).
-func (c *Client) Drop() { c.conn.Close() }
+func (c *Client) Drop() { c.drop() }
 
-func (c *Client) Send(m proto.Msg) error {
-	b, _ := json.Marshal(m)
-	_, err := c.conn.Write(append(b, '\n'))
-	return err
-}
+func (c *Client) Send(m proto.Msg) error { return c.send(m) }
 
 // Recv waits for the next server message.
 func (c *Client) Recv(timeout time.Duration) (proto.Msg, error) {

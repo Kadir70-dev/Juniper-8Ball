@@ -1,5 +1,8 @@
 extends Node2D
 const I18N = preload("res://i18n.gd")
+const ONLINE = preload("res://online.gd")
+const ONLINE_UI = preload("res://online_ui.gd")
+const DRIVER = preload("res://online_driver.gd")
 const SETTINGS = "user://settings.cfg"
 const REPLAY_EXPECTED = "9385aa2e0f1c1817"  # digest for simulation version REPLAY_VERSION; update with every replay-affecting change
 const REPLAY_VERSION = 10
@@ -49,6 +52,7 @@ var tone = AudioStreamPlayer.new()
 var old_first = -1
 var rack_confirm = false
 var font: Font = ThemeDB.fallback_font
+var online = null   # online play (online_ui.gd); null until the scene is ready
 
 static func make_font() -> Font:
 	var base=FontFile.new()
@@ -102,6 +106,7 @@ func note_text() -> String:
 	return note_sep.join(out)
 
 func mode_text() -> String:
+	if is_online(): return T("online")
 	if practice: return T("practice")
 	return T("vs")+" · "+T("lv%d"%level) if cpu else T("two")
 
@@ -137,6 +142,9 @@ func _ready():
 	wave.data = data
 	tone.stream = wave
 	reset_game()
+	online=ONLINE_UI.new(self)
+	if not ONLINE.load_saved().is_empty(): online.open()   # a saved seat: take it back
+	if OS.is_debug_build() and ONLINE_UI.arg("drive")!="": add_child(DRIVER.new(self))
 
 func read(field:int,i:int=0) -> float:
 	return engine.call(3,field,i)
@@ -148,7 +156,15 @@ func kind(i:int) -> int:
 	return 1 if i < 8 else 2
 
 func player(i:int) -> String:
+	if is_online() and i==online.net.seat: return T("player")%(i+1)+" · "+T("you")
 	return T("computer") if cpu and i==1 else T("player")%(i+1)
+
+func is_online() -> bool:
+	return online!=null and online.active
+
+# True while the table must not take input: the computer's turn, or in online play not my turn or a shot in flight.
+func locked() -> bool:
+	return (cpu and turn==1) or (is_online() and online.locked())
 
 func cleared() -> bool:
 	if groups[turn]==0: return false
@@ -175,11 +191,14 @@ func reset_game():
 	queue_redraw()
 
 func shoot():
-	if running or winner>=0 or hand or help: return
+	if running or winner>=0 or hand or help or (is_online() and online.locked()): return
 	on_black=cleared()
 	if on_black and called<0:
 		say([["call_pocket",-1]])
 		queue_redraw()
+		return
+	if is_online():
+		online.send_shot()
 		return
 	before.clear()
 	for i in 16: before.append(int(read(2,i)))
@@ -263,6 +282,9 @@ func resolve_practice(scratch:bool):
 		say([["practice_ready",-1]])
 	queue_redraw()
 
+func _process(delta):
+	if online!=null: online.process(delta)
+
 func _physics_process(delta):
 	if dragging=="nudge" and not running:
 		nudge_hold+=delta
@@ -278,7 +300,9 @@ func _physics_process(delta):
 		if old_first<0 and read(4)>=0:
 			old_first=int(read(4))
 			if sound: tone.play()
-		if read(3)==0: resolve_shot()
+		if read(3)==0:
+			if is_online(): online.finish()
+			else: resolve_shot()
 		queue_redraw()
 	elif cpu and turn==1 and winner<0 and not help and not rack_confirm:
 		cpu_delay-=delta
@@ -295,7 +319,8 @@ func power_for(cue:Vector2,ghost:Vector2,ball:Vector2,pocket:Vector2) -> float:
 	var alignment=cue.direction_to(ghost).dot(ball.direction_to(pocket))
 	return engine.call(11,cue.distance_to(ghost),ball.distance_to(pocket),alignment)
 
-func auto_shot():
+# Picks aim, power and, on the 8, the called pocket (and places the cue ball when in hand). The computer and the online driver use it.
+func choose_shot():
 	if hand:
 		for y in [202,100,300,50,350]:
 			for x in range(80,750,55):
@@ -338,6 +363,9 @@ func auto_shot():
 	if AIM_SIGMA[level]>0:
 		aim+=rng.randfn(0.0,AIM_SIGMA[level])
 		power=clampf(power*(1.0+rng.randfn(0.0,POWER_SIGMA[level])),.1,1.0)
+
+func auto_shot():
+	choose_shot()
 	shoot()
 
 func _unhandled_input(event):
@@ -345,7 +373,7 @@ func _unhandled_input(event):
 		if event.keycode==KEY_ESCAPE:
 			help=false
 			rack_confirm=false
-		elif not (help or rack_confirm or (cpu and turn==1)):
+		elif not (help or rack_confirm or locked() or (is_online() and online.typing())):
 			match event.keycode:
 				KEY_SPACE: shoot()
 				KEY_LEFT: aim-=.006
@@ -372,11 +400,15 @@ func click(p:Vector2):
 		replay_lines=[]
 	elif OS.is_debug_build() and p.y<56 and p.x<395 and not running:
 		replay_lines=run_replay()
+	elif is_online() and online.click(p):
+		pass
 	elif help:
 		help=false
 		set_lang(lang)
 	elif rack_confirm:
-		if Rect2(520,355,165,50).has_point(p): reset_game()
+		if Rect2(520,355,165,50).has_point(p):
+			if is_online(): online.leave()
+			else: reset_game()
 		rack_confirm=false
 	elif p.y<56 and p.x>906: help=true
 	elif p.y<56 and p.x>807: sound=not sound
@@ -385,9 +417,14 @@ func click(p:Vector2):
 		set_lang(I18N.LANGS[(I18N.LANGS.find(lang)+1)%I18N.LANGS.size()])
 	elif p.y<56 and p.x>485 and shots==0:
 		# Two players, Practice, then the four computer levels.
-		if cpu:
+		if is_online():
+			online.close()
+			say([["intro",0]])
+		elif cpu:
 			if level<4: level+=1
-			else: cpu=false
+			else:
+				cpu=false
+				online.open()
 		elif practice:
 			practice=false
 			cpu=true
@@ -395,8 +432,10 @@ func click(p:Vector2):
 		else: practice=true
 		set_lang(lang)
 	elif winner>=0:
-		if Rect2(400,335,240,65).has_point(p): reset_game()
-	elif not running and not (cpu and turn==1):
+		if Rect2(400,335,240,65).has_point(p):
+			if is_online(): online.leave()
+			else: reset_game()
+	elif not running and not locked():
 		if Rect2(770,605,171,60).has_point(p): shoot()
 		elif Rect2(676,612,44,48).has_point(p) or Rect2(724,612,44,48).has_point(p):
 			nudge_dir=-1.0 if p.x<722 else 1.0
@@ -410,6 +449,7 @@ func click(p:Vector2):
 			if hand:
 				if engine.call(4,local.x,local.y)>0:
 					hand=false
+					if is_online(): online.placed_ball()
 					say([["aim_shoot",turn]])
 				else: say([["bad_place",-1]])
 			else:
@@ -492,7 +532,7 @@ func _draw():
 			draw_circle(Vector2(120+j*100,y),2.3,GOLD,true,-1,true)
 	for i in 16:
 		if read(2,i)<0: draw_ball(i,ORIGIN+pos(i))
-	if not running and not hand and winner<0:
+	if not running and not hand and winner<0 and not (is_online() and online.hide_cue()):
 		var v=Vector2.from_angle(aim)
 		var q=ORIGIN+pos(0)
 		var length=170.
@@ -544,4 +584,5 @@ func _draw():
 			label(Vector2(290,265),T("done"),16,GOLD,460,true)
 			label(Vector2(290,314),T("wins")%player(winner),32,INK,460,true)
 			panel(Rect2(400,335,240,59),GOLD,8)
-			label(Vector2(400,373),T("rematch"),22,Color("#182820"),240,true)
+			label(Vector2(400,373),T("back" if is_online() else "rematch"),22,Color("#182820"),240,true)
+	if online!=null: online.draw()

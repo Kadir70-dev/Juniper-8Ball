@@ -19,12 +19,14 @@ jobs:
       - name: Summary
         run: |
           grep -E "replay digest" /tmp/server-out/server.log >> "$GITHUB_STEP_SUMMARY" || true
-          grep -E "rack finished|two-client" /tmp/server.log >> "$GITHUB_STEP_SUMMARY"
+          grep -E "rack finished|match:|identical" /tmp/server.log >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:
           name: match-trace-${{ matrix.os }}
           path: |
-            /tmp/server-out/alice.jsonl
+            /tmp/server-out/alice-tcp.jsonl
+            /tmp/server-out/alice-ws.jsonl
+            /tmp/server-out/server-trace.jsonl
             /tmp/server-out/server.log
   compare:
     needs: server
@@ -36,6 +38,7 @@ jobs:
       - name: x86-64 and ARM64 matches must be identical
         run: |
           ls -R traces
-          cmp traces/match-trace-ubuntu-24.04/alice.jsonl traces/match-trace-ubuntu-24.04-arm/alice.jsonl
-          # alice's seat depends on connection order; the shot lines themselves must still agree (the client name differs).
-          echo "identical match traces on both architectures: $(wc -l < traces/match-trace-ubuntu-24.04/alice.jsonl) shots" >> "$GITHUB_STEP_SUMMARY"
+          for t in tcp ws; do
+            cmp traces/match-trace-ubuntu-24.04/alice-$t.jsonl traces/match-trace-ubuntu-24.04-arm/alice-$t.jsonl
+            echo "identical $t match traces on both architectures: $(wc -l < traces/match-trace-ubuntu-24.04/alice-$t.jsonl) shots" >> "$GITHUB_STEP_SUMMARY"
+          done
