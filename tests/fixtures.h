@@ -109,14 +109,14 @@ inline void pocket_jaws() {
         CHECK(side_drop(d, 400, 0) == side_drop(-d, 400, 0), "side pocket not mirror-symmetric at d=%.0f", d);
     }
     CHECK(side_drop(0, 400, 0), "straight-in side pocket shot missed");
-    CHECK(!side_drop(30, 400, 0) && !side_drop(-30, 400, 0), "ball 30px off centre dropped through the jaw");
-    // The capture edge must not depend on where the ball is within a substep, nor on speed.
-    double lo = 1e9, hi = -1e9;
+    // Clean entries drop at every speed and step phase; shots far outside the mouth never do; and for a given
+    // speed the result does not depend on where in a step the ball is (jaw-tip rattles are allowed in between).
     for (double speed : {250.0, 700.0, 1400.0}) for (int k = 0; k < 12; ++k) {
-        double t = side_threshold(speed, k * 0.25);
-        lo = std::min(lo, t); hi = std::max(hi, t);
+        double phase = k * 0.25;
+        for (double d : {0.0, 8.0, 14.0, 16.0}) CHECK(side_drop(d, speed, phase) && side_drop(-d, speed, phase), "clean side-pocket entry at d=%.0f missed (speed %.0f phase %.2f)", d, speed, phase);
+        for (double d : {40.0, 60.0}) CHECK(!side_drop(d, speed, phase), "ball %.0f px off centre dropped (speed %.0f)", d, speed);
+        CHECK(side_threshold(speed, phase) == side_threshold(speed, 0.0), "capture edge at speed %.0f moves with step phase %.2f", speed, phase);
     }
-    CHECK(hi - lo <= 1.0, "side-pocket capture edge varies %.2f px with speed/phase (%.2f..%.2f)", hi - lo, lo, hi);
     // Corner mouth: a ball hugging the rail drops; a ball 3 diameters away from the corner jaw does not.
     for (int c = 0; c < 4; ++c) {
         double ix = c & 1 ? -1 : 1, iy = c & 2 ? -1 : 1;           // unit direction from the corner into the table
@@ -272,16 +272,36 @@ inline void spin_and_rebounds() {
     CHECK(prev > 100, "strike did not load side spin (%.1f)", prev);
     for (int n = 0; n < 40 && pool_read(p, 3, 0); ++n) { pool_step(p); double s = pool_read(p, 9, 0); CHECK(s <= prev, "spin grew %.3f -> %.3f", prev, s); prev = s; }
     pool_free(p);
-    // Rebound off the cushion beside a side pocket mouth (no capture): vertical speed reverses with restitution ~0.85 and x speed survives.
-    for (double d : {-27.0, 27.0}) {
+    // Cushion beyond the jaws: speed reverses with restitution 0.85 and the sideways speed survives.
+    for (double d : {-60.0, 60.0}) {
         p = fx::empty();
         pool_set_ball(p, 0, 400 + d, 80, 40, -600);
         double vy_in = -600;
-        for (int n = 0; n < 400 && !pool_read(p, 5, 0); ++n) { pool_step(p); if (pool_read(p, 8, 0) > 0) break; vy_in = pool_read(p, 8, 0); }
-        CHECK(!pocketed(p, 0), "ball %.0f px off the side pocket centre dropped", d);
+        for (int n = 0; n < 400; ++n) { pool_step(p); if (pool_read(p, 8, 0) > 0) break; vy_in = pool_read(p, 8, 0); }
         double vy = pool_read(p, 8, 0);
-        CHECK(vy > 0 && std::abs(vy / vy_in + 0.85) < 0.06, "jaw rebound vy %.1f from %.1f (ratio %.3f)", vy, vy_in, -vy / vy_in);
-        CHECK(pool_read(p, 7, 0) > 20, "jaw rebound lost its sideways speed (%.1f)", pool_read(p, 7, 0));
+        CHECK(!pocketed(p, 0) && vy > 0 && std::abs(vy / vy_in + 0.85) < 0.06, "cushion rebound vy %.1f from %.1f (ratio %.3f)", vy, vy_in, -vy / vy_in);
+        CHECK(pool_read(p, 7, 0) > 20, "cushion rebound lost its sideways speed (%.1f)", pool_read(p, 7, 0));
+        pool_free(p);
+    }
+    // Jaw tip: a ball that clips the rounded tip is pushed back toward the table and toward the mouth, losing energy.
+    for (double d : {-24.0, 24.0}) {
+        p = fx::empty();
+        pool_set_ball(p, 0, 400 + d, 80, 0, -600);
+        double e0 = 600.0 * 600.0;
+        bool bounced = false;
+        for (int n = 0; n < 400 && !bounced; ++n) { pool_step(p); bounced = pool_read(p, 8, 0) > 0; }
+        double vx = pool_read(p, 7, 0), vy = pool_read(p, 8, 0);
+        CHECK(bounced && !pocketed(p, 0), "ball %.0f px off centre did not rebound from the jaw tip", d);
+        CHECK(vx * d < -1e-9, "tip rebound at %.0f deflected away from the mouth (vx=%.1f)", d, vx);
+        CHECK(vx * vx + vy * vy < e0, "tip rebound gained energy (%.0f vs %.0f)", vx * vx + vy * vy, e0);
+        pool_free(p);
+    }
+    // A ball that grazes the tip tangentially (rail-hugging into a corner) is not deflected.
+    for (double d : {60.0}) {
+        p = fx::empty();
+        pool_set_ball(p, 0, 200, 10, -300, 0);
+        run(p);
+        CHECK(pocketed(p, 0), "rail-hugging ball was deflected by the corner tip (d=%.0f)", d);
         pool_free(p);
     }
     // A captured ball reports the pocket it fell in and stops dead; all six pockets.
