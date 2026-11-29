@@ -1,0 +1,50 @@
+ONLINE connecting to ws://192.168.20.139:37485/ws as Player (join)
+DRIVER screenshot lobby
+ONLINE joined room H243 as seat 1, rack digest 486379772b61ba1e, sim 10
+ONLINE start: Player vs Player
+ONLINE match started; local rack digest 486379772b61ba1e
+DRIVER screenshot play_start
+ONLINE RESULT seq=0 seat=0 pots=[] foul=true why=break turn=1 winner=-1 digest=5b9f393f44d2fbf7 local=5b9f393f44d2fbf7 OK
+DRIVER screenshot ball_in_hand
+DRIVER screenshot placed
+ONLINE sending shot seq=1
+DRIVER shot 1 sent (seq 1)
+DRIVER screenshot shot1_moving
+ONLINE RESULT seq=1 seat=1 pots=[9] foul=false why= turn=1 winner=-1 digest=55bfd8191bb474ac local=55bfd8191bb474ac OK
+ONLINE sending shot seq=2
+DRIVER shot 2 sent (seq 2)
+ONLINE connection closed (code -1)
+ONLINE connecting to ws://192.168.20.139:37485/ws as Player (rejoin)
+ONLINE rejoined; server history has 3 shots; pending shot seq=2 is already applied, not resent
+ONLINE restored 3 shots; seat 1, turn 1; local digest b6663ddf4c8e3494, server digest b6663ddf4c8e3494: OK
+ONLINE sending shot seq=3
+DRIVER shot 3 sent (seq 3)
+DRIVER screenshot shot3_moving
+ONLINE RESULT seq=3 seat=1 pots=[12] foul=false why= turn=1 winner=-1 digest=d4bb0a5d45c13707 local=d4bb0a5d45c13707 OK
+ONLINE sending shot seq=4
+DRIVER shot 4 sent (seq 4)
+ONLINE RESULT seq=4 seat=1 pots=[] foul=true why=first turn=0 winner=-1 digest=dfb478d5a6802e62 local=dfb478d5a6802e62 OK
+ONLINE RESULT seq=5 seat=0 pots=[2] foul=false why= turn=0 winner=-1 digest=afa6fb9dc1eb6169 local=afa6fb9dc1eb6169 OK
+ONLINE RESULT seq=6 seat=0 pots=[4] foul=false why= turn=0 winner=-1 digest=c95956ace893c6ca local=c95956ace893c6ca OK
+ONLINE RESULT seq=7 seat=0 pots=[7] foul=false why= turn=0 winner=-1 digest=2569697f4a6587e3 local=2569697f4a6587e3 OK
+ONLINE RESULT seq=8 seat=0 pots=[1] foul=false why= turn=0 winner=-1 digest=baac8f84ec2b137b local=baac8f84ec2b137b OK
+ONLINE RESULT seq=9 seat=0 pots=[] foul=false why= turn=1 winner=-1 digest=d569a4abb6728093 local=d569a4abb6728093 OK
+ONLINE sending shot seq=10
+DRIVER shot 5 sent (seq 10)
+ONLINE RESULT seq=10 seat=1 pots=[15] foul=false why= turn=1 winner=-1 digest=5d9e329d0d3c2f50 local=5d9e329d0d3c2f50 OK
+ONLINE sending shot seq=11
+DRIVER shot 6 sent (seq 11)
+ONLINE RESULT seq=11 seat=1 pots=[14] foul=false why= turn=1 winner=-1 digest=653e678446c3b24c local=653e678446c3b24c OK
+ONLINE sending shot seq=12
+DRIVER shot 7 sent (seq 12)
+ONLINE RESULT seq=12 seat=1 pots=[13] foul=false why= turn=1 winner=-1 digest=ceb7723df7d469f1 local=ceb7723df7d469f1 OK
+ONLINE sending shot seq=13
+DRIVER shot 8 sent (seq 13)
+ONLINE RESULT seq=13 seat=1 pots=[11] foul=false why= turn=1 winner=-1 digest=765192ea5034cc09 local=765192ea5034cc09 OK
+ONLINE sending shot seq=14
+DRIVER shot 9 sent (seq 14)
+DRIVER screenshot call_pocket
+ONLINE RESULT seq=14 seat=1 pots=[8] foul=false why= turn=1 winner=1 digest=3d450c5b4cdefe8b local=3d450c5b4cdefe8b OK
+ONLINE FINAL winner=1 seat=1 digest=3d450c5b4cdefe8b shots=15
+DRIVER screenshot final
+DRIVER done role=guest winner=1 digest=3d450c5b4cdefe8b shots=15

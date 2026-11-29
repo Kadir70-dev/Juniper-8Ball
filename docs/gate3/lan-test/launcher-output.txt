@@ -1,0 +1,17 @@
+==============================================================
+ Juniper LAN test is running
+==============================================================
+juniperd (sim version 10, replay digest 9385aa2e0f1c1817) tcp="" ws=ws://[::]:37485/ws protocol v1
+
+ PHONE: open Juniper, tap the mode button (top bar) until it says Online,
+        type this in the 'Server' box:   192.168.20.139
+        (the full form also works:       ws://192.168.20.139:37485/ws)
+        then type the room code shown on the laptop and tap 'Join by code'.
+
+ Self-check: the server answers on 192.168.20.139:37485
+
+ Laptop: in the game window choose Online, then Create room. The 4-letter room code is shown there.
+ If anything fails: tap the room code at the top of the game (diagnostics), or run   <bundle>/start-lan-test.sh status
+ Logs: <bundle>/logs/   (server-trace.jsonl = every accepted shot with its digest)
+==============================================================
+Desktop client closed; stopping the server.

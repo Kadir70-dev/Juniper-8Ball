@@ -380,3 +380,38 @@ func TestWebSocketIgnoresTextAndGarbage(t *testing.T) {
 		t.Fatalf("join after garbage: %v %v %+v", err, e, m)
 	}
 }
+
+func TestSilentWebSocketClientIsDroppedAndKeepsItsSeat(t *testing.T) {
+	s := start(t)
+	s.PingEvery, s.IdleTimeout = 50*time.Millisecond, 300*time.Millisecond
+	alive := dial(t, s, "ws-protobuf", "alive")
+	defer alive.Close()
+	if err := alive.Join("silent"); err != nil {
+		t.Fatal(err)
+	}
+	// A raw client that joins and then never reads again: it cannot answer pings, like a phone that went to sleep.
+	ws, _, err := websocket.DefaultDialer.Dial("ws://"+s.WSAddr()+"/ws", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ws.Close()
+	b, _ := proto.MarshalPB(proto.Msg{T: "join", Room: "silent", Name: "sleeper"})
+	ws.WriteMessage(websocket.BinaryMessage, b)
+	if _, err := alive.Expect("start", 5*time.Second); err != nil {
+		t.Fatal(err)
+	}
+	m, err := alive.Expect("peer", 5*time.Second)
+	if err != nil || m.Online || m.Seat != 1 {
+		t.Fatalf("the silent client should be reported offline: %v %+v", err, m)
+	}
+	// The seat is still reserved: a third player is refused, and the idle limit did not drop the client that keeps reading.
+	c := dial(t, s, "ws-protobuf", "carol")
+	defer c.Close()
+	if code(t, c.Join("silent")) != proto.CodeRoomFull {
+		t.Fatal("the dropped player's seat must stay reserved")
+	}
+	time.Sleep(700 * time.Millisecond)
+	if _, err := alive.Shoot(alive.ChooseShot(0)); err != nil && code(t, err) != game.ErrNotYourTurn {
+		t.Fatalf("a connection that answers pings must not be dropped: %v", err)
+	}
+}

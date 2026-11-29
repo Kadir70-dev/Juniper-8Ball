@@ -1,0 +1,50 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+OpenGL API 4.6 (Core Profile) Mesa 25.2.8-0ubuntu0.24.04.2 - Compatibility - Using Device: Intel - Mesa Intel(R) HD Graphics 4400 (HSW GT2)
+
+ONLINE connecting to ws://192.168.20.139:7778/ws as Player (join)
+DRIVER screenshot lobby
+ONLINE joined room 73W4 as seat 1, rack digest 486379772b61ba1e, sim 10
+ONLINE start: Player vs Player
+ONLINE match started; local rack digest 486379772b61ba1e
+DRIVER screenshot play_start
+ONLINE RESULT seq=0 seat=0 pots=[] foul=true why=break turn=1 winner=-1 digest=f7472bf13d277744 local=f7472bf13d277744 OK
+DRIVER screenshot ball_in_hand
+DRIVER screenshot placed
+ONLINE sending shot seq=1
+DRIVER shot 1 sent (seq 1)
+DRIVER screenshot shot1_moving
+ONLINE RESULT seq=1 seat=1 pots=[7] foul=false why= turn=1 winner=-1 digest=7e41c11850f498eb local=7e41c11850f498eb OK
+ONLINE sending shot seq=2
+DRIVER shot 2 sent (seq 2)
+ONLINE RESULT seq=2 seat=1 pots=[1] foul=false why= turn=1 winner=-1 digest=9fa8a46aa106dadb local=9fa8a46aa106dadb OK
+ONLINE sending shot seq=3
+DRIVER shot 3 sent (seq 3)
+DRIVER screenshot shot3_moving
+ONLINE RESULT seq=3 seat=1 pots=[6] foul=false why= turn=1 winner=-1 digest=62c962d3695d1e07 local=62c962d3695d1e07 OK
+ONLINE sending shot seq=4
+DRIVER shot 4 sent (seq 4)
+ONLINE RESULT seq=4 seat=1 pots=[] foul=false why= turn=0 winner=-1 digest=f1bc3ce0e36f64b4 local=f1bc3ce0e36f64b4 OK
+ONLINE RESULT seq=5 seat=0 pots=[0] foul=true why=scratch turn=1 winner=-1 digest=9448b675e6d72b1a local=9448b675e6d72b1a OK
+ONLINE sending shot seq=6
+DRIVER shot 5 sent (seq 6)
+ONLINE RESULT seq=6 seat=1 pots=[3] foul=false why= turn=1 winner=-1 digest=2ebf1c0f50dc6ff9 local=2ebf1c0f50dc6ff9 OK
+ONLINE sending shot seq=7
+DRIVER shot 6 sent (seq 7)
+ONLINE RESULT seq=7 seat=1 pots=[] foul=true why=first turn=0 winner=-1 digest=9e0f73360fad4ceb local=9e0f73360fad4ceb OK
+ONLINE RESULT seq=8 seat=0 pots=[] foul=false why= turn=1 winner=-1 digest=35aa1cecb4e4258d local=35aa1cecb4e4258d OK
+ONLINE sending shot seq=9
+DRIVER shot 7 sent (seq 9)
+ONLINE RESULT seq=9 seat=1 pots=[2] foul=false why= turn=1 winner=-1 digest=4ed55c16a8933e97 local=4ed55c16a8933e97 OK
+ONLINE sending shot seq=10
+DRIVER shot 8 sent (seq 10)
+ONLINE RESULT seq=10 seat=1 pots=[5] foul=false why= turn=1 winner=-1 digest=bdd995d972ace5a1 local=bdd995d972ace5a1 OK
+ONLINE sending shot seq=11
+DRIVER shot 9 sent (seq 11)
+ONLINE RESULT seq=11 seat=1 pots=[4] foul=false why= turn=1 winner=-1 digest=71855806cad2e3ef local=71855806cad2e3ef OK
+ONLINE sending shot seq=12
+DRIVER shot 10 sent (seq 12)
+DRIVER screenshot call_pocket
+ONLINE RESULT seq=12 seat=1 pots=[8] foul=false why= turn=1 winner=1 digest=77736ab8393c6172 local=77736ab8393c6172 OK
+ONLINE FINAL winner=1 seat=1 digest=77736ab8393c6172 shots=13
+DRIVER screenshot final
+DRIVER done role=guest winner=1 digest=77736ab8393c6172 shots=13

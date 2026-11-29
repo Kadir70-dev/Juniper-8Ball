@@ -1,0 +1,25 @@
+== seats (join and rejoin)
+{"ev":"join","name":"Player","room":"H243","seat":0,"time":"2026-11-29T03:30:44.538Z"}
+{"ev":"join","name":"Player","room":"H243","seat":1,"time":"2026-11-29T03:30:46.391Z"}
+{"digest":"b6663ddf4c8e3494","ev":"rejoin","history":3,"name":"Player","room":"H243","seat":1,"time":"2026-11-29T03:31:10.274Z"}
+== last accepted shot
+{"digest":"3d450c5b4cdefe8b","ev":"shot_accepted","foul":false,"next_turn":1,"pots":[8],"room":"H243","seat":1,"seq":14,"time":"2026-11-29T03:32:07.558Z","why":"","winner":1}
+== rejected shots
+== disconnects
+{"ev":"disconnect","name":"Player","room":"H243","seat":1,"time":"2026-11-29T03:31:07.367Z"}
+{"ev":"disconnect","name":"Player","room":"H243","seat":0,"time":"2026-11-29T03:32:18.921Z"}
+{"ev":"disconnect","name":"Player","room":"H243","seat":1,"time":"2026-11-29T03:32:19.136Z"}
+== desktop client diagnostics
+2026-11-29T03:32:14 UTC
+Room code: H243
+Seat: 0 (Player 1)
+Status: playing   screen: play   opponent connected: yes
+Server: ws://127.0.0.1:37485/ws
+Players: Player / Player
+Last accepted shot: #14   shots applied here: 15
+Server digest after it: 3d450c5b4cdefe8b
+Local table digest:     3d450c5b4cdefe8b  (matches)
+Shot waiting for a reply: none
+Turn: seat 1   winner: 1   ball in hand: no
+Last problem: none
+Build: commit=e478430938b801131dc08ac86c9f93db236c7ce4 branch=feature/gate-3-lan-test bundle=lan-test

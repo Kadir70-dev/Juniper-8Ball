@@ -20,6 +20,7 @@ var intent: Dictionary = {}
 var retry = 0.0
 var opened = false
 var log_enabled = true
+var last_error = ""           # last server error or connection problem, for the diagnostics panel
 
 func note(msg:String):
 	if log_enabled: print("ONLINE ",msg)
@@ -49,9 +50,15 @@ func connect_now(state:String):
 	status=state
 	opened=false
 	ws=WebSocketPeer.new()
+	# Wi-Fi drops and sleeping phones leave half-open sockets: ping every 5 s and close when unanswered, then reconnect.
+	ws.heartbeat_interval=5.0
+	# A rejoin sends the whole shot history in one message; the 64 KB default would silently drop a long game.
+	ws.inbound_buffer_size=1<<20
+	ws.max_queued_packets=4096
 	var err=ws.connect_to_url(url)
 	if err!=OK:
 		note("connect failed to start: %s" % error_string(err))
+		last_error="cannot connect to %s: %s" % [url,error_string(err)]
 		lost()
 	else:
 		note("connecting to %s as %s (%s)" % [url,player_name,intent["t"]])
@@ -86,6 +93,7 @@ func poll(delta:float):
 				handle(PB.decode(ws.get_packet()))
 		WebSocketPeer.STATE_CLOSED:
 			note("connection closed (code %d)" % ws.get_close_code())
+			if not opened: last_error="could not reach %s" % url
 			lost()
 
 func send(m:Dictionary):
@@ -134,6 +142,7 @@ func handle(m:Dictionary):
 			if m["result"]["winner"]>=0: clear_saved()
 		"error":
 			note("server error %s: %s" % [m["code"],m["text"]])
+			last_error="%s: %s" % [m["code"],m["text"]]
 			if m["code"]=="duplicate_seq" and not pending.is_empty() and m["seq"]==int(pending["seq"]):
 				pending={}   # the server already has this shot
 				save()

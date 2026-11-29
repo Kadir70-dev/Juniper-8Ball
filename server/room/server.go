@@ -33,7 +33,11 @@ type Server struct {
 	Log   *log.Logger
 	trace io.Writer
 	tmu   sync.Mutex
-	wg    sync.WaitGroup
+	// WebSocket liveness: the server pings every PingEvery and drops a connection that has been silent for IdleTimeout, so a
+	// phone that slept or lost Wi-Fi is noticed (its opponent is told, its seat stays reserved for a rejoin).
+	PingEvery   time.Duration
+	IdleTimeout time.Duration
+	wg          sync.WaitGroup
 }
 
 // Listen starts a server. It refuses to start unless the engine it is linked against reproduces the bound replay digest.
@@ -48,7 +52,7 @@ func Listen(tcpAddr string, logger *log.Logger) (*Server, error) {
 	if logger == nil {
 		logger = log.New(discard{}, "", 0)
 	}
-	s := &Server{rooms: map[string]*Room{}, Log: logger}
+	s := &Server{rooms: map[string]*Room{}, Log: logger, PingEvery: 10 * time.Second, IdleTimeout: 30 * time.Second}
 	if tcpAddr != "" {
 		ln, err := net.Listen("tcp", tcpAddr)
 		if err != nil {
@@ -300,12 +304,33 @@ func (s *Server) handleTCP(nc net.Conn) {
 
 func (s *Server) handleWS(ws *websocket.Conn) {
 	ws.SetReadLimit(1 << 20)
+	idle := s.IdleTimeout
+	extend := func() { ws.SetReadDeadline(time.Now().Add(idle)) }
+	extend()
+	ws.SetPongHandler(func(string) error { extend(); return nil })
+	done := make(chan struct{})
+	defer close(done)
+	go func() { // pings are control frames: safe next to the writer goroutine
+		t := time.NewTicker(s.PingEvery)
+		defer t.Stop()
+		for {
+			select {
+			case <-done:
+				return
+			case <-t.C:
+				if ws.WriteControl(websocket.PingMessage, nil, time.Now().Add(time.Second)) != nil {
+					return
+				}
+			}
+		}
+	}()
 	k := newConn(proto.MarshalPB, func(b []byte) error { return ws.WriteMessage(websocket.BinaryMessage, b) }, func() { ws.Close() })
 	s.session(k, func() (proto.Msg, error) {
 		typ, data, err := ws.ReadMessage()
 		if err != nil {
 			return proto.Msg{}, err
 		}
+		extend()
 		if typ != websocket.BinaryMessage {
 			return proto.Msg{}, errSkip
 		}
