@@ -1,0 +1,15 @@
+---- verdict
+PASS server accepted shots 0..14 once each, in order
+PASS server: rack finished, winner seat 1, digest 3d450c5b4cdefe8b
+PASS host: observed winner 1, digest 3d450c5b4cdefe8b, shots 15 (server: 1, 3d450c5b4cdefe8b, 15)
+PASS guest2: observed winner 1, digest 3d450c5b4cdefe8b, shots 15 (server: 1, 3d450c5b4cdefe8b, 15)
+PASS host: no desync or digest mismatch
+PASS guest1: no desync or digest mismatch
+PASS guest2: no desync or digest mismatch
+PASS the interrupted shot (seq 2) was accepted by the server exactly once
+PASS relaunched guest found its pending shot already applied and did not resend it
+PASS no duplicate of the interrupted shot reached the server
+PASS the guest took seat 1 back with its saved token
+rejected shots in trace: none
+RESULT PASS
+exit 0

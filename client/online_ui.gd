@@ -1,0 +1,384 @@
+extends RefCounted
+# Online play for Table.gd: lobby (create room / join by code), turn handling and results from the authoritative server.
+# Every shot, from either player, is applied to the local engine only when the server sends it (the same input on the same
+# engine gives the same table), then the server's ruling replaces the local rules. Cue-ball placement and the called pocket
+# use the table's own touch handlers; the shot is sent instead of struck.
+const ONLINE = preload("res://online.gd")
+const DEFAULT_URL = "ws://127.0.0.1:7778/ws"
+const CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
+var t: Node2D
+var active = false
+var screen = "lobby"        # lobby, waiting, play
+var net = ONLINE.new()
+var server_edit: LineEdit
+var code_edit: LineEdit
+var message = ""            # status or error line in the lobby
+var queue: Array = []       # accepted shots waiting to be animated
+var current: Dictionary = {}
+var applied = 0             # shots applied to the local table (the next seq)
+var awaiting = false        # my shot is sent; its result has not come back
+var net_hand = false        # the server says the next shooter has ball in hand
+var placed = false          # I placed the cue ball and must send the position with the shot
+var peer_online = true
+var final_digest = ""
+var desync = false
+var shot_log = ""
+
+func _init(table:Node2D):
+	t=table
+	for e in 2:
+		var edit=LineEdit.new()
+		edit.add_theme_font_override("font",t.font)
+		edit.add_theme_font_size_override("font_size",18)
+		var box=StyleBoxFlat.new()
+		box.bg_color=Color("#0b1715")
+		box.border_color=Color("#42554d")
+		box.set_border_width_all(2)
+		box.set_corner_radius_all(6)
+		box.content_margin_left=10
+		edit.add_theme_stylebox_override("normal",box)
+		edit.add_theme_stylebox_override("focus",box)
+		edit.add_theme_color_override("font_color",t.INK)
+		edit.add_theme_color_override("caret_color",t.GOLD)
+		edit.visible=false
+		t.add_child(edit)
+		if e==0:
+			server_edit=edit
+			edit.position=Vector2(280,276)
+			edit.size=Vector2(480,38)
+			edit.text=arg("server",OS.get_environment("JUNIPER_SERVER") if OS.get_environment("JUNIPER_SERVER")!="" else DEFAULT_URL)
+		else:
+			code_edit=edit
+			edit.position=Vector2(280,346)
+			edit.size=Vector2(230,40)
+			edit.max_length=8
+			edit.placeholder_text="ABCD"
+
+static func arg(name:String,fallback:String="") -> String:
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--%s=" % name): return a.substr(name.length()+3)
+	return fallback
+
+func typing() -> bool:
+	return active and screen=="lobby" and (server_edit.has_focus() or code_edit.has_focus())
+
+# The table is not mine to act on: not my turn, a shot is in flight or results are still playing.
+func locked() -> bool:
+	return screen!="play" or net.seat!=t.turn or awaiting or not queue.is_empty() or not peer_online
+
+func hide_cue() -> bool:
+	return active and (screen!="play" or net.seat!=t.turn)
+
+func open():
+	active=true
+	t.cpu=false
+	t.practice=false
+	var saved=ONLINE.load_saved()
+	if not saved.is_empty():
+		resume(saved)
+	else:
+		screen="lobby"
+		message=""
+	refresh()
+
+func close():
+	active=false
+	server_edit.visible=false
+	code_edit.visible=false
+
+func refresh():
+	server_edit.visible=active and screen=="lobby"
+	code_edit.visible=active and screen=="lobby"
+
+func resume(saved:Dictionary):
+	net.resume(saved)
+	screen="waiting"
+	message=t.T("reconnecting")
+	t.say([["reconnecting",-1]])
+
+func leave():
+	net.leave()
+	queue.clear()
+	awaiting=false
+	desync=false
+	t.reset_game()
+	screen="lobby"
+	message=""
+	refresh()
+
+func new_code() -> String:
+	var s=""
+	for i in 4: s+=CODE_ALPHABET[t.rng.randi_range(0,CODE_ALPHABET.length()-1)]
+	return s
+
+func create_room():
+	connect_to(new_code())
+
+func join_room():
+	var code=code_edit.text.strip_edges().to_upper()
+	if code=="":
+		message=t.T("room_code")
+		return
+	connect_to(code)
+
+func connect_to(code:String):
+	message=t.T("connecting")
+	net.create_or_join(server_edit.text.strip_edges(),code,"Player")
+	screen="waiting"
+	refresh()
+
+# ---- input ----------------------------------------------------------------------------
+func click(p:Vector2) -> bool:
+	if not active or screen=="play": return false
+	if screen=="waiting":
+		if Rect2(405,452,230,44).has_point(p):
+			net.leave()
+			screen="lobby"
+			message=""
+			refresh()
+		t.queue_redraw()
+		return true
+	if Rect2(280,404,230,48).has_point(p): create_room()
+	elif Rect2(530,346,230,40).has_point(p): join_room()
+	elif Rect2(530,404,230,48).has_point(p):
+		close()
+		t.say([["intro",0]])
+	t.queue_redraw()
+	return true
+
+# ---- frame ----------------------------------------------------------------------------
+func process(delta:float):
+	if not active: return
+	net.poll(delta)
+	while not net.events.is_empty():
+		handle(net.events.pop_front())
+	if not t.running and not queue.is_empty() and screen=="play":
+		begin(queue.pop_front())
+	if not net.events.is_empty() or t.running: t.queue_redraw()
+
+func handle(m:Dictionary):
+	match m["t"]:
+		"net":
+			match m["state"]:
+				"closed":
+					message=t.T("net_error")
+					screen="lobby"
+					refresh()
+				"reconnecting":
+					if screen=="play" or screen=="waiting": t.say([["reconnecting",-1]])
+		"joined":
+			screen="waiting"
+			message=""
+		"start":
+			begin_match()
+		"result":
+			queue.append(m["result"])
+		"sync":
+			restore(m)
+		"peer":
+			if m["seat"]!=net.seat:
+				peer_online=m["online"]
+				t.say([["opp_offline",-1]] if not peer_online else [[("your_turn" if t.turn==net.seat else "their_turn"),-1]])
+		"error":
+			on_error(m)
+	t.queue_redraw()
+
+func on_error(m:Dictionary):
+	var code=m["code"]
+	match code:
+		"room_full","no_room":
+			message=t.T(code)
+			screen="lobby"
+			net.leave()
+			refresh()
+		"bad_token":
+			message=t.T("no_room")
+			screen="lobby"
+			net.leave()
+			refresh()
+		"duplicate_seq":
+			pass
+		_:
+			if awaiting:
+				# The server did not take my shot. My local cue-ball move (if any) must not stay: reload the server's table.
+				awaiting=false
+				placed=false
+				if net.ws!=null: net.ws.close()
+			t.say([["net_rejected",-1]])
+
+# ---- table state ------------------------------------------------------------------------
+func digest() -> String:
+	var h=1469598103934665603
+	var raw=PackedByteArray()
+	raw.resize(8)
+	for i in 16:
+		for f in 3:
+			raw.encode_double(0,t.engine.call(3,f,i))
+			h=(h^raw.decode_s64(0))*1099511628211
+	var s=""
+	for shift in range(60,-1,-4): s+="0123456789abcdef"[(h>>shift)&15]
+	return s
+
+func fresh_table():
+	t.engine.call(0)
+	t.running=false
+	t.winner=-1
+	t.called=-1
+	t.shots=0
+	t.opening=true
+	t.hand=false
+	t.turn=0
+	t.groups=[0,0]
+	t.aim=0
+	t.power=.85
+	t.spin=0
+	t.vert=0
+	queue.clear()
+	applied=0
+	awaiting=false
+	net_hand=false
+	placed=false
+	desync=false
+
+func begin_match():
+	fresh_table()
+	screen="play"
+	peer_online=true
+	refresh()
+	net.status="playing"
+	t.say([[("your_turn" if t.turn==net.seat else "their_turn"),-1]])
+	net.note("match started; local rack digest %s" % digest())
+
+# Reconnect: rebuild the table from the server's history and check the digest before acting.
+func restore(m:Dictionary):
+	fresh_table()
+	for res in m["history"]: fast_apply(res)
+	var s=m["state"]
+	t.turn=s["turn"]
+	t.groups=[s["groups"][0],s["groups"][1]]
+	t.opening=s["opening"]
+	t.winner=s["winner"]
+	net_hand=s["hand"]
+	t.hand=net_hand and t.turn==net.seat
+	applied=m["history"].size()
+	screen="play" if m["players"][0]!="" and m["players"][1]!="" else "waiting"
+	peer_online=true
+	refresh()
+	var local=digest()
+	net.note("restored %d shots; seat %d, turn %d; local digest %s, server digest %s: %s" % [applied,net.seat,t.turn,local,m["digest"],"OK" if local==m["digest"] else "MISMATCH"])
+	if local!=m["digest"]:
+		desync=true
+		t.say([["out_of_sync",-1]])
+	elif t.winner>=0:
+		t.say([["wins_rack",t.winner]])
+	else:
+		t.say([[("your_turn" if t.turn==net.seat else "their_turn"),-1]])
+
+func strike(res:Dictionary):
+	var i=res["input"]
+	if i.has("place"): t.engine.call(4,i["place"][0],i["place"][1])
+	t.engine.call(2,i["angle"],i["power"],i["spin"],i["vert"])
+
+func fast_apply(res:Dictionary):
+	strike(res)
+	for n in 20000:
+		if t.engine.call(3,3,0)==0: break
+		t.engine.call(1)
+	if res["respot8"]: t.engine.call(5)
+	t.shots+=1
+
+# Animate one accepted shot, mine or the opponent's: the engine runs in the table's physics loop.
+func begin(res:Dictionary):
+	current=res
+	t.before.clear()
+	for i in 16: t.before.append(int(t.read(2,i)))
+	t.seen=t.before.duplicate()
+	t.pots.clear()
+	strike(res)
+	t.running=true
+	t.shots+=1
+	t.old_first=-1
+	t.hand=false
+	t.say([["moving",-1]])
+	if t.sound: t.tone.play()
+
+# The engine came to rest after an accepted shot: take the server's ruling and compare tables.
+func finish():
+	var res=current
+	t.running=false
+	if res["respot8"]: t.engine.call(5)
+	applied+=1
+	var local=digest()
+	var ok=local==res["digest"]
+	if not ok:
+		desync=true
+		net.note("DESYNC at shot %d: server %s, local %s" % [res["seq"],res["digest"],local])
+	t.turn=res["turn"]
+	t.groups=[res["groups"][0],res["groups"][1]]
+	t.opening=false
+	net_hand=res["hand"]
+	t.hand=net_hand and t.turn==net.seat
+	t.winner=res["winner"]
+	t.called=-1
+	t.spin=0
+	t.vert=0
+	awaiting=false
+	placed=false
+	net.note("RESULT seq=%d seat=%d pots=%s foul=%s why=%s turn=%d winner=%d digest=%s local=%s %s" % [res["seq"],res["seat"],res["pots"],res["foul"],res["why"],res["turn"],res["winner"],res["digest"],local,"OK" if ok else "DESYNC"])
+	if t.winner>=0:
+		final_digest=local
+		net.note("FINAL winner=%d seat=%d digest=%s shots=%d" % [t.winner,net.seat,local,applied])
+		t.say([["wins_rack",t.winner]])
+		net.clear_saved()
+	elif not ok:
+		t.say([["out_of_sync",-1]])
+		if net.ws!=null: net.ws.close()   # reload the server's table through the rejoin path
+	elif res["foul"]:
+		t.say([["foul_"+res["why"],-1],[("foul_tail" if t.hand else "to_shoot"),t.turn]]," · ")
+	else:
+		var keep=t.turn==res["seat"]
+		t.say([["continues" if keep else "to_shoot",t.turn]]+([["call8",-1]] if t.cleared() and t.turn==net.seat else []))
+	t.queue_redraw()
+
+# Table.shoot() in online mode: send the shot instead of striking.
+func send_shot():
+	var shot={"angle":t.aim,"power":t.power,"spin":t.spin,"vert":t.vert,"called":(t.called if t.on_black else -1)}
+	if net_hand:
+		if not placed: return
+		shot["place"]=[t.read(0,0),t.read(1,0)]
+	awaiting=true
+	net.send_shot(applied,shot)
+	t.say([["moving",-1]])
+	t.queue_redraw()
+
+func placed_ball():
+	placed=true
+
+# ---- drawing --------------------------------------------------------------------------
+func draw():
+	if not active: return
+	if screen=="play":
+		t.label(Vector2(448,80),net.room,13,t.MUTE,150,true)
+		var mine=t.turn==net.seat
+		if t.winner>=0: return
+		t.label(Vector2(448,102),t.T("your_turn" if mine else "their_turn"),16,t.GOLD if mine else t.INK,150,true)
+		return
+	t.draw_rect(Rect2(0,0,1040,690),Color(0,0,0,.62))
+	t.panel(Rect2(250,170,540,340),Color("#142924"),16)
+	t.label(Vector2(280,222),t.T("online"),28,t.GOLD,480)
+	if screen=="waiting":
+		t.label(Vector2(280,320),net.room,64,t.INK,480,true)
+		t.label(Vector2(280,372),t.T("waiting_for")%net.room,17,t.MUTE,480)
+		t.label(Vector2(280,432),message,17,t.GOLD,480)
+		t.panel(Rect2(405,452,230,44),Color("#2c4a41"),8)
+		t.label(Vector2(405,483),t.T("back"),18,t.INK,230,true)
+		return
+	t.label(Vector2(280,268),t.T("server"),14,t.MUTE,480)
+	t.label(Vector2(280,338),t.T("room_code"),14,t.MUTE,230)
+	t.panel(Rect2(530,346,230,40),t.GOLD,8)
+	t.label(Vector2(530,374),t.T("join_room"),18,Color("#182820"),230,true)
+	t.panel(Rect2(280,404,230,48),Color("#2c4a41"),8)
+	t.label(Vector2(280,436),t.T("create_room"),18,t.INK,230,true)
+	t.panel(Rect2(530,404,230,48),Color("#2c4a41"),8)
+	t.label(Vector2(530,436),t.T("back"),18,t.INK,230,true)
+	t.label(Vector2(280,486),message,16,t.GOLD,480)

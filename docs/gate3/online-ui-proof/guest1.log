@@ -1,0 +1,16 @@
+ONLINE connecting to ws://127.0.0.1:31639/ws as Player (join)
+DRIVER screenshot lobby
+ONLINE joined room JHW4 as seat 1, rack digest 486379772b61ba1e, sim 10
+ONLINE start: Player vs Player
+ONLINE match started; local rack digest 486379772b61ba1e
+DRIVER screenshot play_start
+ONLINE RESULT seq=0 seat=0 pots=[] foul=true why=break turn=1 winner=-1 digest=5b9f393f44d2fbf7 local=5b9f393f44d2fbf7 OK
+DRIVER screenshot ball_in_hand
+DRIVER screenshot placed
+ONLINE sending shot seq=1
+DRIVER shot 1 sent (seq 1)
+DRIVER screenshot shot1_moving
+ONLINE RESULT seq=1 seat=1 pots=[9] foul=false why= turn=1 winner=-1 digest=55bfd8191bb474ac local=55bfd8191bb474ac OK
+ONLINE sending shot seq=2
+DRIVER shot 2 sent (seq 2)
+DRIVER frozen after shot 2: waiting to be killed
