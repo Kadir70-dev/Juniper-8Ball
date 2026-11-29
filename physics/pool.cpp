@@ -9,6 +9,12 @@
 struct Ball {double x=0,y=0,vx=0,vy=0,spin=0; int pocket=-1; double wx=0,wy=0;};
 struct Pool {std::array<Ball,16> balls{}; int first=-1; unsigned rails=0; bool rail=false,moving=false;};
 constexpr double W=800,H=400,R=10,dt=1./480;
+constexpr double MAX_SPEED=1400;   // strike speed at power 1, px/s
+constexpr double ROLL_A0=74,ROLL_A1=.13;   // rolling drag deceleration = ROLL_A0 + ROLL_A1 * speed, px/s^2
+// Cloth sliding deceleration = mu_slide * g * scale. Scale: a 57.15 mm ball is 2R = 20 px, so 350 px/m. mu_slide 0.2 is a typical
+// cloth value from the billiards-physics literature (quoted range 0.15 to 0.4, from memory, not re-checked against a source);
+// treat it as a tuning assumption. 0.2 * 9.81 * 350 = 687 px/s^2. (v8 used 330.)
+constexpr double SLIDE_A=687;
 // Replays must be bit-identical across architectures, so the engine uses only IEEE +,-,*,/,sqrt and fmod
 // (no libm hypot/sin/cos/pow, whose last bit differs between libraries) and is built with -ffp-contract=off.
 static double len(double x,double y){return std::sqrt(x*x+y*y);}
@@ -49,19 +55,41 @@ int pool_respot_eight(Pool* p){for(int x=560;x<780;x++)if(clear(p,8,x,200)){p->b
 constexpr double VERT_SPIN=1.25;
 int pool_strike_ex(Pool* p,double a,double power,double spin,double vert){
  if(p->moving||p->balls[0].pocket>=0||!std::isfinite(a+power+spin+vert)||power<=0||power>1||std::abs(spin)>1||std::abs(vert)>1)return 0;
- auto &b=p->balls[0];double s,co;sincos_det(a,s,co);b.vx=co*power*1400;b.vy=s*power*1400;b.spin=spin*120;
+ auto &b=p->balls[0];double s,co;sincos_det(a,s,co);b.vx=co*power*MAX_SPEED;b.vy=s*power*MAX_SPEED;b.spin=spin*120;
  b.wx=b.vx*vert*VERT_SPIN;b.wy=b.vy*vert*VERT_SPIN;
  p->first=-1;p->rails=0;p->rail=false;p->moving=true;return 1;
 }
 int pool_strike(Pool* p,double a,double power,double spin){return pool_strike_ex(p,a,power,spin,0);}
+// Straight-line model of a struck ball with no spin on bare cloth, using the engine's own friction constants: distance
+// covered and speed reached, stopping at `limit` px or when the ball is almost still. Used to size shots, not to simulate them.
+static void roll_out(double v0,double limit,double &dist,double &speed){
+ double v=v0,w=0,d=0,h=1./120;
+ for(int i=0;i<1200&&v>1&&d<limit;i++){
+  double slip=v-w;
+  if(std::abs(slip)>1e-9){
+   double dv=SLIDE_A*h,sg=slip>0?1.:-1.;
+   if(3.5*dv>=std::abs(slip)){v=(5*v+2*w)/7;w=v;}
+   else{v-=sg*dv;w+=sg*dv*2.5;}
+  }else{v=std::max(0.,v-(ROLL_A0+ROLL_A1*v)*h);w=v;}
+  d+=v*h;
+ }
+ dist=d;speed=v;
+}
+double pool_shot_power(double cue_to_ghost,double object_to_pocket,double alignment){
+ if(!std::isfinite(cue_to_ghost+object_to_pocket+alignment))return .5;
+ double align=std::max(.45,alignment),d,v;
+ // Object ball must roll its distance to the pocket plus a margin (5 percent and 40 px).
+ double lo=100,hi=MAX_SPEED;
+ for(int i=0;i<14;i++){double mid=(lo+hi)/2;roll_out(mid,1e18,d,v);if(d>=object_to_pocket*1.05+40)hi=mid;else lo=mid;}
+ double contact=std::min(MAX_SPEED,hi/align);
+ lo=100;hi=MAX_SPEED;
+ for(int i=0;i<14;i++){double mid=(lo+hi)/2;roll_out(mid,cue_to_ghost,d,v);if(v>=contact)hi=mid;else lo=mid;}
+ return std::clamp(hi/MAX_SPEED,.2,.85);
+}
 // Cushions end in rounded jaw tips (radius KR, centre recessed KR behind the cushion line so a ball hugging the rail
 // brushes the tip tangentially). A ball drops when its centre crosses the mouth line between the tips: the straight
 // line between them for corners, the cushion line for side pockets.
 constexpr double KR=4,KE=.7,KC=28,KS=30.7;
-// Cloth sliding deceleration = mu_slide * g * scale. Scale: a 57.15 mm ball is 2R = 20 px, so 350 px/m. mu_slide 0.2 is a typical
-// cloth value from the billiards-physics literature (quoted range 0.15 to 0.4, from memory, not re-checked against a source);
-// treat it as a tuning assumption. 0.2 * 9.81 * 350 = 687 px/s^2. (v8 used 330.)
-constexpr double SLIDE_A=687;
 constexpr double tips[12][2]={{KC,-KR},{-KR,KC},{W-KC,-KR},{W+KR,KC},{W-KC,H+KR},{W+KR,H-KC},{KC,H+KR},{-KR,H-KC},
  {W/2-KS,-KR},{W/2+KS,-KR},{W/2-KS,H+KR},{W/2+KS,H+KR}};
 // Cushion restitution falls with impact speed. Published cushion measurements put it near 0.9 for slow impacts and
@@ -116,7 +144,7 @@ static void move_balls(Pool* p,double h){
   if(3.5*dv>=slip){double fx=(5*b.vx+2*b.wx)/7,fy=(5*b.vy+2*b.wy)/7;b.vx=b.wx=fx;b.vy=b.wy=fy;}
   else{double ex=ux/slip,ey=uy/slip;b.vx-=ex*dv;b.vy-=ey*dv;b.wx+=ex*dv*2.5;b.wy+=ey*dv*2.5;}
  }else{
-  double speed=len(b.vx,b.vy),drag=74.+.13*speed;
+  double speed=len(b.vx,b.vy),drag=ROLL_A0+ROLL_A1*speed;
   double k=speed>0?std::max(0.,1.-drag*h/speed):0;
   b.vx*=k;b.vy*=k;b.wx=b.vx;b.wy=b.vy;
  }

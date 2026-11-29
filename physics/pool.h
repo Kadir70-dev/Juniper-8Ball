@@ -10,6 +10,10 @@ void pool_step(Pool*);
 int pool_strike(Pool*,double angle,double power,double spin);
 // vert: -1 draw, 0 stun, +1 follow (top/back spin). pool_strike is pool_strike_ex with vert 0.
 int pool_strike_ex(Pool*,double angle,double power,double spin,double vert);
+// Power (0..1) a computer player should use: the cue ball covers cue_to_ghost px, hits at `alignment` (cosine between the cue
+// path and the object ball's path to the pocket) and the object ball must then roll object_to_pocket px. Built from the engine's
+// own friction constants so tuning them retunes the computer too.
+double pool_shot_power(double cue_to_ghost,double object_to_pocket,double alignment);
 int pool_place(Pool*,double x,double y);
 int pool_respot_eight(Pool*);
 double pool_read(const Pool*,int field,int index);

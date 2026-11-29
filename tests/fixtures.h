@@ -318,6 +318,27 @@ inline void top_back_spin() {
     pool_free(p);
 }
 
+// ---- shot power helper ---------------------------------------------------------------
+// Numerical consistency only: pool_shot_power must agree with what the engine then does with the shot. This says nothing about
+// whether the friction constants match a real table (they are tuning assumptions, see docs/milestone.md).
+inline void shot_power_matches_engine() {
+    for (double D : {100.0, 250.0, 450.0}) for (double gap : {60.0, 200.0, 400.0}) {
+        if (D == 450 && gap == 400) continue;   // the object ball would reach the far cushion
+        Pool* p = fx::empty();
+        double obj_x = 40 + gap + 20, power = pool_shot_power(gap, D, 1.0);
+        pool_place(p, 40, 200);
+        pool_set_ball(p, 1, obj_x, 200, 0, 0);
+        pool_strike(p, 0, power, 0);
+        run(p, 20000);
+        double travelled = X(p, 1) - obj_x, target = D * 1.05 + 40;
+        CHECK(!pool_read(p, 5, 1) && travelled >= D && travelled <= target + 10, "gap %.0f, pocket distance %.0f: power %.3f rolled the object ball %.1f px (needs >= %.0f, target %.0f)", gap, D, power, travelled, D, target);
+        CHECK(power >= .2 && power <= .85, "power %.3f outside the allowed range", power);
+        pool_free(p);
+    }
+    CHECK(pool_shot_power(300, 300, 1.0) < pool_shot_power(300, 300, 0.5) && pool_shot_power(100, 300, 1.0) < pool_shot_power(500, 300, 1.0) && pool_shot_power(300, 100, 1.0) < pool_shot_power(300, 500, 1.0), "power is not monotone in alignment and distances");
+    CHECK(pool_shot_power(std::nan(""), 300, 1.0) == .5, "non-finite input not handled");
+}
+
 // ---- side spin and cushion rebounds ----------------------------------------------------
 inline double bank_x(double spin) {   // cue ball shot straight up at the top rail, returns where it ends
     Pool* p = fx::empty();
@@ -417,7 +438,7 @@ inline void replay_report() {
 
 inline int run_all() {
     replay_report();
-    strike_angles(); cut_angle(); sliding_rolling(); spin_and_rebounds(); top_back_spin(); high_speed(); pocket_jaws(); simultaneous();
+    strike_angles(); cut_angle(); sliding_rolling(); spin_and_rebounds(); top_back_spin(); shot_power_matches_engine(); high_speed(); pocket_jaws(); simultaneous();
     return fixture_failures;
 }
 }  // namespace fx

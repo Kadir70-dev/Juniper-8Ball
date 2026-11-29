@@ -23,7 +23,8 @@ void invoke(void*,const GDExtensionConstVariantPtr* args,GDExtensionInt count,GD
  case 6:result=pool_set_ball(game,int(v[1]),v[2],v[3],0,0);break;case 7:result=pool_remove(game,int(v[1]));break;
  case 8:replay=pool_replay_digest(replay_xy);result=pool_version();break;
  case 9:result=double((v[1]==0?replay>>32:replay)&0xffffffffull);break;
- case 10:result=replay_xy[int(v[1])&3];break;}
+ case 10:result=replay_xy[int(v[1])&3];break;
+ case 11:result=pool_shot_power(v[1],v[2],v[3]);break;}
  err->error=GDEXTENSION_CALL_OK;from_type()(GDEXTENSION_VARIANT_TYPE_FLOAT)(out,&result);
 }
 void metadata(bool install){
