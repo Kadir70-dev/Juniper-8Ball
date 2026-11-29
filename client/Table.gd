@@ -290,54 +290,10 @@ func path_clear(a:Vector2,b:Vector2,ignore:int) -> bool:
 		if Geometry2D.get_closest_point_to_segment(pos(i),a,b).distance_to(pos(i))<20.1: return false
 	return true
 
-# The CPU sizes its power from the engine's friction model (physics/pool.cpp: SLIDE_A, rolling drag 74 + .13 v).
-const SLIDE_A = 687.0
-# Distance covered and speed reached by a ball struck with no spin (sliding first), measured along a straight line.
-func roll_out(v0:float,limit:float=INF) -> Vector2:
-	var v=v0
-	var w=0.0
-	var d=0.0
-	var h=1.0/120
-	for i in 1200:
-		if v<=1.0 or d>=limit: break
-		var slip=v-w
-		if absf(slip)>1e-9:
-			var dv=SLIDE_A*h
-			if 3.5*dv>=absf(slip):
-				v=(5*v+2*w)/7
-				w=v
-			else:
-				v-=signf(slip)*dv
-				w+=signf(slip)*dv*2.5
-		else:
-			v=maxf(0.0,v-(74.0+.13*v)*h)
-			w=v
-		d+=v*h
-	return Vector2(d,v)
-
-func speed_for_distance(distance:float) -> float:   # smallest strike speed that rolls this far
-	var lo=100.0
-	var hi=1400.0
-	for i in 14:
-		var mid=(lo+hi)/2
-		if roll_out(mid).x>=distance: hi=mid
-		else: lo=mid
-	return hi
-
-func speed_at_distance(v0:float,distance:float) -> float:   # speed after travelling this far
-	return roll_out(v0,distance).y
-
+# Shot power comes from the native engine (pool_shot_power, extension op 11), which owns the friction constants.
 func power_for(cue:Vector2,ghost:Vector2,ball:Vector2,pocket:Vector2) -> float:
-	var align=maxf(.45,cue.direction_to(ghost).dot(ball.direction_to(pocket)))
-	var object_speed=speed_for_distance(ball.distance_to(pocket)*1.05+40)
-	var contact=minf(1400.0,object_speed/align)
-	var lo=100.0
-	var hi=1400.0
-	for i in 14:
-		var mid=(lo+hi)/2
-		if speed_at_distance(mid,cue.distance_to(ghost))>=contact: hi=mid
-		else: lo=mid
-	return clampf(hi/1400.0,.2,.85)
+	var alignment=cue.direction_to(ghost).dot(ball.direction_to(pocket))
+	return engine.call(11,cue.distance_to(ghost),ball.distance_to(pocket),alignment)
 
 func auto_shot():
 	if hand:
