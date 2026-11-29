@@ -4,13 +4,20 @@ package room
 
 import (
 	"bufio"
+	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
 	"log"
 	"net"
+	"net/http"
 	"sync"
+	"time"
+
+	"github.com/gorilla/websocket"
 
 	"juniper/server/engine"
 	"juniper/server/game"
@@ -19,49 +26,122 @@ import (
 
 type Server struct {
 	mu    sync.Mutex
-	ln    net.Listener
+	ln    net.Listener // JSON lines over TCP (the headless regression transport); nil when disabled
+	web   *http.Server // protobuf over binary WebSocket
+	webLn net.Listener
 	rooms map[string]*Room
 	Log   *log.Logger
+	trace io.Writer
+	tmu   sync.Mutex
 	wg    sync.WaitGroup
 }
 
 // Listen starts a server. It refuses to start unless the engine it is linked against reproduces the bound replay digest.
-func Listen(addr string, logger *log.Logger) (*Server, error) {
+// tcpAddr may be empty to serve WebSocket only (see ListenWS).
+func Listen(tcpAddr string, logger *log.Logger) (*Server, error) {
 	if v := engine.Version(); v != engine.ExpectedVersion {
 		return nil, fmt.Errorf("engine version %d, server bound to %d", v, engine.ExpectedVersion)
 	}
 	if d := engine.ReplayDigest(); d != engine.ExpectedReplay {
 		return nil, fmt.Errorf("engine replay digest %s, server bound to %s", d, engine.ExpectedReplay)
 	}
-	ln, err := net.Listen("tcp", addr)
-	if err != nil {
-		return nil, err
-	}
 	if logger == nil {
 		logger = log.New(discard{}, "", 0)
 	}
-	return &Server{ln: ln, rooms: map[string]*Room{}, Log: logger}, nil
+	s := &Server{rooms: map[string]*Room{}, Log: logger}
+	if tcpAddr != "" {
+		ln, err := net.Listen("tcp", tcpAddr)
+		if err != nil {
+			return nil, err
+		}
+		s.ln = ln
+	}
+	return s, nil
 }
 
 type discard struct{}
 
 func (discard) Write(p []byte) (int, error) { return len(p), nil }
 
-func (s *Server) Addr() string { return s.ln.Addr().String() }
+// SetTrace writes one JSON line per server event (join, accepted or rejected shot, disconnect, rejoin) to w.
+func (s *Server) SetTrace(w io.Writer) { s.trace = w }
 
+func (s *Server) event(ev map[string]any) {
+	if s.trace == nil {
+		return
+	}
+	ev["time"] = time.Now().UTC().Format("2006-01-02T15:04:05.000Z")
+	b, _ := json.Marshal(ev)
+	s.tmu.Lock()
+	defer s.tmu.Unlock()
+	fmt.Fprintf(s.trace, "%s\n", b)
+}
+
+// Addr is the TCP address ("" when TCP is disabled).
+func (s *Server) Addr() string {
+	if s.ln == nil {
+		return ""
+	}
+	return s.ln.Addr().String()
+}
+
+// WSAddr is the WebSocket address ("" until ListenWS).
+func (s *Server) WSAddr() string {
+	if s.webLn == nil {
+		return ""
+	}
+	return s.webLn.Addr().String()
+}
+
+// Serve accepts TCP clients until Close. It returns at once when TCP is disabled.
 func (s *Server) Serve() {
+	if s.ln == nil {
+		return
+	}
 	for {
 		c, err := s.ln.Accept()
 		if err != nil {
 			return
 		}
 		s.wg.Add(1)
-		go func() { defer s.wg.Done(); s.handle(c) }()
+		go func() { defer s.wg.Done(); s.handleTCP(c) }()
 	}
 }
 
+var upgrader = websocket.Upgrader{ReadBufferSize: 4096, WriteBufferSize: 4096, CheckOrigin: func(*http.Request) bool { return true }}
+
+// ListenWS serves protobuf over binary WebSocket at ws://addr/ws. It returns once the port is bound.
+func (s *Server) ListenWS(addr string) error {
+	ln, err := net.Listen("tcp", addr)
+	if err != nil {
+		return err
+	}
+	mux := http.NewServeMux()
+	mux.HandleFunc("/ws", func(w http.ResponseWriter, r *http.Request) {
+		ws, err := upgrader.Upgrade(w, r, nil)
+		if err != nil {
+			return
+		}
+		s.wg.Add(1)
+		defer s.wg.Done()
+		s.handleWS(ws)
+	})
+	s.webLn = ln
+	s.web = &http.Server{Handler: mux}
+	go s.web.Serve(ln)
+	return nil
+}
+
 func (s *Server) Close() {
-	s.ln.Close()
+	if s.ln != nil {
+		s.ln.Close()
+	}
+	if s.web != nil {
+		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+		s.web.Shutdown(ctx)
+		cancel()
+		s.web.Close()
+	}
 	s.mu.Lock()
 	for _, r := range s.rooms {
 		r.closeAll()
@@ -76,19 +156,22 @@ func (s *Server) Close() {
 	s.mu.Unlock()
 }
 
-// conn owns one TCP connection; writes go through a bounded queue so a slow client cannot stall a room.
+// conn is one client connection. Writes go through a bounded queue so a slow client cannot stall a room; enc turns a
+// message into the transport's bytes (a JSON line, or a protobuf Envelope) and write sends them.
 type conn struct {
-	c      net.Conn
+	enc    func(proto.Msg) ([]byte, error)
+	write  func([]byte) error
+	shut   func()
 	out    chan []byte
 	mu     sync.Mutex
 	closed bool
 }
 
-func newConn(c net.Conn) *conn {
-	k := &conn{c: c, out: make(chan []byte, 256)}
+func newConn(enc func(proto.Msg) ([]byte, error), write func([]byte) error, shut func()) *conn {
+	k := &conn{enc: enc, write: write, shut: shut, out: make(chan []byte, 256)}
 	go func() {
 		for b := range k.out {
-			if _, err := c.Write(b); err != nil {
+			if err := k.write(b); err != nil {
 				k.close()
 				return
 			}
@@ -98,17 +181,20 @@ func newConn(c net.Conn) *conn {
 }
 
 func (k *conn) send(m proto.Msg) {
-	b, _ := json.Marshal(m)
+	b, err := k.enc(m)
+	if err != nil {
+		return
+	}
 	k.mu.Lock()
 	defer k.mu.Unlock()
 	if k.closed {
 		return
 	}
 	select {
-	case k.out <- append(b, '\n'):
+	case k.out <- b:
 	default: // the client is not reading: drop it, it can rejoin
 		k.closed = true
-		k.c.Close()
+		k.shut()
 		close(k.out)
 	}
 }
@@ -118,7 +204,7 @@ func (k *conn) close() {
 	defer k.mu.Unlock()
 	if !k.closed {
 		k.closed = true
-		k.c.Close()
+		k.shut()
 		close(k.out)
 	}
 }
@@ -130,6 +216,7 @@ type seat struct {
 }
 
 type Room struct {
+	srv   *Server
 	mu    sync.Mutex
 	code  string
 	match *game.Match
@@ -188,18 +275,69 @@ func errMsg(code, text string, seq int) proto.Msg {
 	return proto.Msg{T: "error", Code: code, Text: text, Seq: seq}
 }
 
-func (s *Server) handle(nc net.Conn) {
-	k := newConn(nc)
-	defer k.close()
+var errSkip = errors.New("undecodable message")
+
+func jsonEnc(m proto.Msg) ([]byte, error) {
+	b, err := json.Marshal(m)
+	return append(b, '\n'), err
+}
+
+func (s *Server) handleTCP(nc net.Conn) {
+	k := newConn(jsonEnc, func(b []byte) error { _, err := nc.Write(b); return err }, func() { nc.Close() })
 	sc := bufio.NewScanner(nc)
 	sc.Buffer(make([]byte, 64*1024), 1<<20)
+	s.session(k, func() (proto.Msg, error) {
+		if !sc.Scan() {
+			return proto.Msg{}, io.EOF
+		}
+		var m proto.Msg
+		if json.Unmarshal(sc.Bytes(), &m) != nil {
+			return m, errSkip
+		}
+		return m, nil
+	})
+}
+
+func (s *Server) handleWS(ws *websocket.Conn) {
+	ws.SetReadLimit(1 << 20)
+	k := newConn(proto.MarshalPB, func(b []byte) error { return ws.WriteMessage(websocket.BinaryMessage, b) }, func() { ws.Close() })
+	s.session(k, func() (proto.Msg, error) {
+		typ, data, err := ws.ReadMessage()
+		if err != nil {
+			return proto.Msg{}, err
+		}
+		if typ != websocket.BinaryMessage {
+			return proto.Msg{}, errSkip
+		}
+		m, err := proto.UnmarshalPB(data)
+		if err == proto.ErrVersion {
+			return m, err
+		}
+		if err != nil {
+			return m, errSkip
+		}
+		return m, nil
+	})
+}
+
+// session runs one client connection: join or rejoin first, then shots, until the connection ends.
+func (s *Server) session(k *conn, next func() (proto.Msg, error)) {
+	defer k.close()
 	var room *Room
 	seatNo := -1
-	for sc.Scan() {
-		var m proto.Msg
-		if err := json.Unmarshal(sc.Bytes(), &m); err != nil {
-			k.send(errMsg(proto.CodeBadMsg, "not valid JSON", 0))
+	for {
+		m, err := next()
+		if err == proto.ErrVersion {
+			k.send(errMsg(proto.CodeBadVersion, fmt.Sprintf("protocol version %d is not supported (need %d)", m.Seq, proto.Version), 0))
+			time.Sleep(50 * time.Millisecond) // let the queued error reach the client before the socket closes
+			break
+		}
+		if err == errSkip {
+			k.send(errMsg(proto.CodeBadMsg, "message could not be decoded", 0))
 			continue
+		}
+		if err != nil {
+			break
 		}
 		switch m.T {
 		case "join":
@@ -237,7 +375,7 @@ func (s *Server) join(k *conn, m proto.Msg) (*Room, int) {
 	s.mu.Lock()
 	r := s.rooms[m.Room]
 	if r == nil {
-		r = &Room{code: m.Room, match: game.NewMatch()}
+		r = &Room{srv: s, code: m.Room, match: game.NewMatch()}
 		s.rooms[m.Room] = r
 	}
 	s.mu.Unlock()
@@ -253,6 +391,7 @@ func (s *Server) join(k *conn, m proto.Msg) (*Room, int) {
 	}
 	r.seats[n] = &seat{name: m.Name, token: token(), conn: k}
 	s.Log.Printf("room %s: %s joined seat %d", r.code, m.Name, n)
+	s.event(map[string]any{"ev": "join", "room": r.code, "seat": n, "name": m.Name})
 	k.send(proto.Msg{T: "joined", Room: r.code, Seat: n, Token: r.seats[n].token, Players: r.players(), Digest: r.match.Digest(), Sim: engine.Version()})
 	if r.full() {
 		r.broadcast(proto.Msg{T: "start", Room: r.code, Players: r.players(), Digest: r.match.Digest(), Sim: engine.Version(), State: r.view(), Online: true})
@@ -277,6 +416,7 @@ func (s *Server) rejoin(k *conn, m proto.Msg) (*Room, int) {
 			}
 			st.conn = k
 			s.Log.Printf("room %s: %s rejoined seat %d", r.code, st.name, i)
+			s.event(map[string]any{"ev": "rejoin", "room": r.code, "seat": i, "name": st.name, "history": r.match.Seq(), "digest": r.match.Digest()})
 			k.send(r.sync(i))
 			r.peerNotify(i, true)
 			return r, i
@@ -297,6 +437,7 @@ func (r *Room) detach(seatNo int, k *conn) {
 	defer r.mu.Unlock()
 	if st := r.seats[seatNo]; st != nil && st.conn == k {
 		st.conn = nil
+		r.srv.event(map[string]any{"ev": "disconnect", "room": r.code, "seat": seatNo, "name": st.name})
 		r.peerNotify(seatNo, false)
 	}
 }
@@ -319,8 +460,11 @@ func (r *Room) shot(k *conn, seatNo int, m proto.Msg) {
 	}
 	res, err := r.match.Apply(seatNo, m.Seq, *m.Shot)
 	if err != nil {
+		r.srv.event(map[string]any{"ev": "shot_rejected", "room": r.code, "seat": seatNo, "seq": m.Seq, "code": err.Code})
 		k.send(errMsg(err.Code, err.Msg, m.Seq))
 		return
 	}
+	r.srv.event(map[string]any{"ev": "shot_accepted", "room": r.code, "seat": seatNo, "seq": res.Seq, "pots": res.Pots, "foul": res.Foul,
+		"why": res.Why, "next_turn": res.Turn, "winner": res.Winner, "digest": res.Digest})
 	r.broadcast(proto.Msg{T: "result", Room: r.code, Seq: res.Seq, Seat: seatNo, Result: res, State: r.view(), Digest: res.Digest, Online: true})
 }

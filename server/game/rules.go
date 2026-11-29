@@ -97,6 +97,7 @@ func Resolve(s *State, f Facts) Outcome {
 		} else {
 			s.Winner = 1 - s.Turn
 		}
+		o.Why = "" // like the offline game, a rack-ending shot reports the result, not a foul reason
 		return o
 	}
 	if has(f.Pots, 8) {

@@ -12,7 +12,8 @@ import (
 )
 
 func main() {
-	addr := flag.String("addr", "127.0.0.1:7777", "server address")
+	addr := flag.String("addr", "127.0.0.1:7777", "server TCP address (JSON lines)")
+	wsURL := flag.String("ws", "", "connect over WebSocket with protobuf instead, e.g. ws://127.0.0.1:7778/ws")
 	roomCode := flag.String("room", "", "private room code (both clients use the same one)")
 	name := flag.String("name", "", "player name")
 	tracePath := flag.String("trace", "", "write one JSON line per shot to this file")
@@ -22,7 +23,13 @@ func main() {
 		fmt.Fprintln(os.Stderr, "usage: jclient -room CODE -name NAME [-addr host:port] [-trace file]")
 		os.Exit(2)
 	}
-	c, err := client.Dial(*addr, *name)
+	var c *client.Client
+	var err error
+	if *wsURL != "" {
+		c, err = client.DialWS(*wsURL, *name)
+	} else {
+		c, err = client.Dial(*addr, *name)
+	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)

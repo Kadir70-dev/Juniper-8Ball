@@ -28,6 +28,7 @@ run_scene() {
   fi
 }
 run_scene rules_test.gd 'Rule fixture failures: 0'
+RULES_VECTORS="$PWD/tests/rules_vectors.json" run_scene rules_vectors_test.gd 'failures: 0'
 run_scene spin_test.gd 'Spin control fixture failures: 0'
 run_scene i18n_test.gd 'I18N fixture failures: 0'
 run_scene cpu_test.gd 'CPU level fixture failures: 0'
