@@ -64,6 +64,10 @@ constexpr double KR=4,KE=.7,KC=28,KS=30.7;
 constexpr double SLIDE_A=687;
 constexpr double tips[12][2]={{KC,-KR},{-KR,KC},{W-KC,-KR},{W+KR,KC},{W-KC,H+KR},{W+KR,H-KC},{KC,H+KR},{-KR,H-KC},
  {W/2-KS,-KR},{W/2+KS,-KR},{W/2-KS,H+KR},{W/2+KS,H+KR}};
+// Cushion restitution falls with impact speed. Published cushion measurements put it near 0.9 for slow impacts and
+// 0.6 to 0.75 around 4 m/s (quoted from memory, not re-checked against a source), so this is a tuning assumption:
+// e = 0.90 - 0.00012 * v_n, floored at 0.6, with v_n in px/s (350 px/m: 1 m/s = 350 px/s). v7-v9 used a constant 0.85.
+static double cushion_e(double vn){return std::max(.6,.9-.00012*std::abs(vn));}
 static bool on_long_cushion(double x){return (x>=KC&&x<=W/2-KS)||(x>=W/2+KS&&x<=W-KC);}
 // Ball motion for one micro-step of length h. Cushion hits, jaw-tip hits and captures are solved as exact
 // time-of-impact events in order, so results do not depend on step phase or speed.
@@ -96,8 +100,8 @@ static void move_balls(Pool* p,double h){
   }
   b.x+=b.vx*best;b.y+=b.vy*best;left-=best;
   if(what==HOLE){b.pocket=which;b.vx=b.vy=b.spin=b.wx=b.wy=0;}
-  else if(what==WALL_X){b.x=b.vx<0?R:W-R;b.vy+=b.spin*(b.vx<0?1:-1)*.28;b.spin*=.5;b.vx*=-.85;b.wx*=-.85;rail=true;}
-  else if(what==WALL_Y){b.y=b.vy<0?R:H-R;b.vx+=b.spin*(b.vy<0?-1:1)*.28;b.spin*=.5;b.vy*=-.85;b.wy*=-.85;rail=true;}
+  else if(what==WALL_X){b.x=b.vx<0?R:W-R;b.vy+=b.spin*(b.vx<0?1:-1)*.28;b.spin*=.5;double e=cushion_e(b.vx);b.vx*=-e;b.wx*=-e;rail=true;}
+  else if(what==WALL_Y){b.y=b.vy<0?R:H-R;b.vx+=b.spin*(b.vy<0?-1:1)*.28;b.spin*=.5;double e=cushion_e(b.vy);b.vy*=-e;b.wy*=-e;rail=true;}
   else if(what==TIP){double nx=b.x-tips[which][0],ny=b.y-tips[which][1],l=len(nx,ny);nx/=l;ny/=l;
    double vn=b.vx*nx+b.vy*ny;b.vx-=(1+KE)*vn*nx;b.vy-=(1+KE)*vn*ny;double wn=b.wx*nx+b.wy*ny;b.wx-=(1+KE)*wn*nx;b.wy-=(1+KE)*wn*ny;b.spin*=.5;rail=true;}
   else break;
@@ -167,7 +171,7 @@ void pool_step(Pool* p){
  }
  p->moving=false;for(auto &b:p->balls)if(b.pocket<0&&(b.vx||b.vy||b.wx||b.wy))p->moving=true;
 }
-#define SIM_VERSION 9
+#define SIM_VERSION 10
 #define STR2(x) #x
 #define STR(x) STR2(x)
 __attribute__((used)) const char pool_sim_tag[]="JUNIPER_SIM_VERSION=" STR(SIM_VERSION);

@@ -62,9 +62,10 @@ inline void high_speed() {
         Pool* p = fx::empty();
         pool_set_ball(p, 0, 200, 200, v, 0);
         pool_set_ball(p, 1, 400, 200, 0, 0);
-        run(p);
+        for (int n = 0; n < 4000 && pool_read(p, 4, 0) < 0; ++n) pool_step(p);   // up to first contact, before any rebound
         CHECK(pool_read(p, 4, 0) == 1, "speed %.0f: cue ball tunnelled through the object ball", v);
-        CHECK(X(p, 1) > 400, "speed %.0f: object ball did not move forward (x=%.2f)", v, X(p, 1));
+        CHECK(X(p, 1) > 400 && pool_read(p, 7, 1) > 0, "speed %.0f: object ball did not move forward at contact (x=%.2f, vx=%.1f)", v, X(p, 1), pool_read(p, 7, 1));
+        run(p);
         CHECK(X(p, 0) < X(p, 1) - 2 * R + 0.5 || pocketed(p, 1) || pocketed(p, 0), "speed %.0f: balls overlap after impact", v);
         pool_free(p);
         p = fx::empty();
@@ -339,15 +340,25 @@ inline void spin_and_rebounds() {
     CHECK(prev > 100, "strike did not load side spin (%.1f)", prev);
     for (int n = 0; n < 40 && pool_read(p, 3, 0); ++n) { pool_step(p); double s = pool_read(p, 9, 0); CHECK(s <= prev, "spin grew %.3f -> %.3f", prev, s); prev = s; }
     pool_free(p);
-    // Cushion beyond the jaws: speed reverses with restitution 0.85 and the sideways speed survives.
+    // Cushion beyond the jaws: speed reverses with the speed-dependent restitution and the sideways speed survives.
     for (double d : {-60.0, 60.0}) {
         p = fx::empty();
         pool_set_ball(p, 0, 400 + d, 80, 40, -600);
         double vy_in = -600;
         for (int n = 0; n < 400; ++n) { pool_step(p); if (pool_read(p, 8, 0) > 0) break; vy_in = pool_read(p, 8, 0); }
         double vy = pool_read(p, 8, 0);
-        CHECK(!pocketed(p, 0) && vy > 0 && std::abs(vy / vy_in + 0.85) < 0.06, "cushion rebound vy %.1f from %.1f (ratio %.3f)", vy, vy_in, -vy / vy_in);
+        CHECK(!pocketed(p, 0) && vy > 0 && std::abs(vy / vy_in + (0.9 - 0.00012 * std::abs(vy_in))) < 0.03, "cushion rebound vy %.1f from %.1f (ratio %.3f)", vy, vy_in, -vy / vy_in);
         CHECK(pool_read(p, 7, 0) > 20, "cushion rebound lost its sideways speed (%.1f)", pool_read(p, 7, 0));
+        pool_free(p);
+    }
+    // Calibration: restitution e = 0.90 - 0.00012 v_n (floor 0.6), v_n in px/s (tuning assumption, see docs/milestone.md).
+    for (double v : {200.0, 500.0, 900.0, 1400.0, 3000.0}) {
+        p = fx::empty();
+        pool_set_ball(p, 0, 200, 80, 0, -v);
+        double vy_in = -v;
+        for (int n = 0; n < 400; ++n) { pool_step(p); if (pool_read(p, 8, 0) > 0) break; vy_in = pool_read(p, 8, 0); }
+        double e = std::max(0.6, 0.9 - 0.00012 * std::abs(vy_in)), got = pool_read(p, 8, 0) / -vy_in;
+        CHECK(std::abs(got - e) < 0.03, "cushion at %.0f px/s: rebound ratio %.3f, model says %.3f", -vy_in, got, e);
         pool_free(p);
     }
     // Jaw tip: a ball that clips the rounded tip is pushed back toward the table and toward the mouth, losing energy.

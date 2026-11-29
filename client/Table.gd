@@ -1,8 +1,8 @@
 extends Node2D
 const I18N = preload("res://i18n.gd")
 const SETTINGS = "user://settings.cfg"
-const REPLAY_EXPECTED = "2165fa1a59342c9e"  # digest for simulation version REPLAY_VERSION; update with every replay-affecting change
-const REPLAY_VERSION = 9
+const REPLAY_EXPECTED = "9385aa2e0f1c1817"  # digest for simulation version REPLAY_VERSION; update with every replay-affecting change
+const REPLAY_VERSION = 10
 const REPLAY_LOG = "user://replay.txt"
 const AIM_SIGMA = [0.0,0.006,0.005,0.0018,0.0]
 const POWER_SIGMA = [0.0,0.15,0.08,0.04,0.0]
