@@ -1,8 +1,8 @@
 extends Node2D
 const I18N = preload("res://i18n.gd")
 const SETTINGS = "user://settings.cfg"
-const REPLAY_EXPECTED = "773bd6923fe1cc31"  # digest for simulation version REPLAY_VERSION; update with every replay-affecting change
-const REPLAY_VERSION = 8
+const REPLAY_EXPECTED = "2165fa1a59342c9e"  # digest for simulation version REPLAY_VERSION; update with every replay-affecting change
+const REPLAY_VERSION = 9
 const REPLAY_LOG = "user://replay.txt"
 const AIM_SIGMA = [0.0,0.006,0.005,0.0018,0.0]
 const POWER_SIGMA = [0.0,0.15,0.08,0.04,0.0]
@@ -290,6 +290,55 @@ func path_clear(a:Vector2,b:Vector2,ignore:int) -> bool:
 		if Geometry2D.get_closest_point_to_segment(pos(i),a,b).distance_to(pos(i))<20.1: return false
 	return true
 
+# The CPU sizes its power from the engine's friction model (physics/pool.cpp: SLIDE_A, rolling drag 74 + .13 v).
+const SLIDE_A = 687.0
+# Distance covered and speed reached by a ball struck with no spin (sliding first), measured along a straight line.
+func roll_out(v0:float,limit:float=INF) -> Vector2:
+	var v=v0
+	var w=0.0
+	var d=0.0
+	var h=1.0/120
+	for i in 1200:
+		if v<=1.0 or d>=limit: break
+		var slip=v-w
+		if absf(slip)>1e-9:
+			var dv=SLIDE_A*h
+			if 3.5*dv>=absf(slip):
+				v=(5*v+2*w)/7
+				w=v
+			else:
+				v-=signf(slip)*dv
+				w+=signf(slip)*dv*2.5
+		else:
+			v=maxf(0.0,v-(74.0+.13*v)*h)
+			w=v
+		d+=v*h
+	return Vector2(d,v)
+
+func speed_for_distance(distance:float) -> float:   # smallest strike speed that rolls this far
+	var lo=100.0
+	var hi=1400.0
+	for i in 14:
+		var mid=(lo+hi)/2
+		if roll_out(mid).x>=distance: hi=mid
+		else: lo=mid
+	return hi
+
+func speed_at_distance(v0:float,distance:float) -> float:   # speed after travelling this far
+	return roll_out(v0,distance).y
+
+func power_for(cue:Vector2,ghost:Vector2,ball:Vector2,pocket:Vector2) -> float:
+	var align=maxf(.45,cue.direction_to(ghost).dot(ball.direction_to(pocket)))
+	var object_speed=speed_for_distance(ball.distance_to(pocket)*1.05+40)
+	var contact=minf(1400.0,object_speed/align)
+	var lo=100.0
+	var hi=1400.0
+	for i in 14:
+		var mid=(lo+hi)/2
+		if speed_at_distance(mid,cue.distance_to(ghost))>=contact: hi=mid
+		else: lo=mid
+	return clampf(hi/1400.0,.2,.85)
+
 func auto_shot():
 	if hand:
 		for y in [202,100,300,50,350]:
@@ -302,6 +351,7 @@ func auto_shot():
 	var best=-INF
 	var target=cue+Vector2.RIGHT
 	var pocket=-1
+	var target_ball=0
 	var black=cleared()
 	var options=[]
 	for i in range(1,16):
@@ -314,19 +364,21 @@ func auto_shot():
 			var score=alignment*4-cue.distance_to(ghost)/1600.-ball.distance_to(HOLES[h])/1000.
 			if level>=2 and not path_clear(cue,ghost,i): score-=8
 			if level>=3 and not path_clear(ball,HOLES[h],i): score-=6
-			options.append([score,ghost,h])
+			options.append([score,ghost,h,i])
 			if score>best:
 				best=score
 				target=ghost
 				pocket=h
+				target_ball=i
 	# Easy picks any legal ball and pocket; the other levels take the best-scoring one.
 	if level==1 and options.size()>0:
 		var pick=options[rng.randi_range(0,options.size()-1)]
 		target=pick[1]
 		pocket=pick[2]
+		target_ball=pick[3]
 	if black and pocket>=0: called=pocket
 	aim=cue.angle_to_point(target)
-	power=.97 if opening else clampf(.34+cue.distance_to(target)/1800.,.34,.74)
+	power=.97 if opening else (power_for(cue,target,pos(target_ball),HOLES[pocket]) if pocket>=0 and target_ball>0 else .5)
 	if AIM_SIGMA[level]>0:
 		aim+=rng.randfn(0.0,AIM_SIGMA[level])
 		power=clampf(power*(1.0+rng.randfn(0.0,POWER_SIGMA[level])),.1,1.0)

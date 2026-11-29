@@ -58,7 +58,10 @@ int pool_strike(Pool* p,double a,double power,double spin){return pool_strike_ex
 // brushes the tip tangentially). A ball drops when its centre crosses the mouth line between the tips: the straight
 // line between them for corners, the cushion line for side pockets.
 constexpr double KR=4,KE=.7,KC=28,KS=30.7;
-constexpr double SLIDE_A=330;  // cloth sliding deceleration, px/s^2 (v8 baseline: the old 2x rolling drag at 700 px/s)
+// Cloth sliding deceleration = mu_slide * g * scale. Scale: a 57.15 mm ball is 2R = 20 px, so 350 px/m. mu_slide 0.2 is a typical
+// cloth value from the billiards-physics literature (quoted range 0.15 to 0.4, from memory, not re-checked against a source);
+// treat it as a tuning assumption. 0.2 * 9.81 * 350 = 687 px/s^2. (v8 used 330.)
+constexpr double SLIDE_A=687;
 constexpr double tips[12][2]={{KC,-KR},{-KR,KC},{W-KC,-KR},{W+KR,KC},{W-KC,H+KR},{W+KR,H-KC},{KC,H+KR},{-KR,H-KC},
  {W/2-KS,-KR},{W/2+KS,-KR},{W/2-KS,H+KR},{W/2+KS,H+KR}};
 static bool on_long_cushion(double x){return (x>=KC&&x<=W/2-KS)||(x>=W/2+KS&&x<=W-KC);}
@@ -164,7 +167,7 @@ void pool_step(Pool* p){
  }
  p->moving=false;for(auto &b:p->balls)if(b.pocket<0&&(b.vx||b.vy||b.wx||b.wy))p->moving=true;
 }
-#define SIM_VERSION 8
+#define SIM_VERSION 9
 #define STR2(x) #x
 #define STR(x) STR2(x)
 __attribute__((used)) const char pool_sim_tag[]="JUNIPER_SIM_VERSION=" STR(SIM_VERSION);

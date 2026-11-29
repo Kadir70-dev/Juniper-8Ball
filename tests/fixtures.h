@@ -236,6 +236,19 @@ inline void sliding_rolling() {
         CHECK(last_drag > 0.9 && last_drag < 1.1, "power %.1f: rolling drag factor %.2f", power, last_drag);
         pool_free(p);
     }
+    // Calibration: sliding deceleration is mu*g*scale = 0.2 * 9.81 * 350 = 687 px/s^2 (tuning assumption, see docs/milestone.md).
+    // A strike with no spin slides (12/49) v0^2 / a before it rolls, for a time (2/7) v0 / a.
+    for (double power : {0.3, 0.45, 0.6}) {
+        Pool* p = fx::empty();
+        pool_place(p, 100, 200);
+        pool_strike(p, 0, power, 0);
+        double v0 = power * 1400, a = 687;
+        int n = 0;
+        while (n < 3000 && std::abs(pool_read(p, 10, 0) - pool_read(p, 7, 0)) > 1e-9) { pool_step(p); ++n; }
+        double dist = pool_read(p, 0, 0) - 100, want = 12. / 49 * v0 * v0 / a, secs = n / 120., want_t = 2. / 7 * v0 / a;
+        CHECK(std::abs(dist - want) < 0.03 * want + 1 && std::abs(secs - want_t) < 0.03 * want_t + 1. / 120, "power %.2f: slid %.1f px in %.3f s, closed form %.1f px in %.3f s", power, dist, secs, want, want_t);
+        pool_free(p);
+    }
     // After an impact the struck ball starts sliding again (higher drag than a plain roll at the same speed).
     Pool* p = fx::empty();
     pool_set_ball(p, 0, 300, 200, 300, 0);
@@ -254,7 +267,7 @@ inline void sliding_rolling() {
 // signed travel along the shot line between first contact and rest (positive = follows through).
 inline double cue_travel(double vert, double power, double* at_contact = nullptr) {
     Pool* p = fx::empty();
-    pool_place(p, 200, 200);   // 30 px of free approach: spin is still almost intact at contact
+    pool_place(p, 225, 200);   // 5 px of free approach: spin is still almost intact at contact
     pool_set_ball(p, 1, 250, 200, 0, 0);
     CHECK(pool_strike_ex(p, 0, power, 0, vert), "strike with vert %.2f refused", vert);
     for (int n = 0; n < 4000 && pool_read(p, 4, 0) < 0; ++n) pool_step(p);
