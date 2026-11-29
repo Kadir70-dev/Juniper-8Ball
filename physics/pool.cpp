@@ -47,23 +47,51 @@ int pool_strike(Pool* p,double a,double power,double spin){
  auto &b=p->balls[0];double s,co;sincos_det(a,s,co);b.vx=co*power*1400;b.vy=s*power*1400;b.spin=spin*120;b.slide=power*1400*5./7;
  p->first=-1;p->rails=0;p->rail=false;p->moving=true;return 1;
 }
-// Distance from point (px,py) to the segment (ax,ay)-(bx,by).
-static double seg_dist(double ax,double ay,double bx,double by,double px,double py){
- double dx=bx-ax,dy=by-ay,l=dx*dx+dy*dy,t=l>0?std::clamp(((px-ax)*dx+(py-ay)*dy)/l,0.,1.):0;
- return len(ax+t*dx-px,ay+t*dy-py);
-}
-// Ball motion, rails and pocket capture for one micro-step of length h.
+// Cushions end in rounded jaw tips (radius KR, centre recessed KR behind the cushion line so a ball hugging the rail
+// brushes the tip tangentially). A ball drops when its centre crosses the mouth line between the tips: the straight
+// line between them for corners, the cushion line for side pockets.
+constexpr double KR=4,KE=.7,KC=22,KS=30.7;
+constexpr double tips[12][2]={{KC,-KR},{-KR,KC},{W-KC,-KR},{W+KR,KC},{W-KC,H+KR},{W+KR,H-KC},{KC,H+KR},{-KR,H-KC},
+ {W/2-KS,-KR},{W/2+KS,-KR},{W/2-KS,H+KR},{W/2+KS,H+KR}};
+static bool on_long_cushion(double x){return (x>=KC&&x<=W/2-KS)||(x>=W/2+KS&&x<=W-KC);}
+// Ball motion for one micro-step of length h. Cushion hits, jaw-tip hits and captures are solved as exact
+// time-of-impact events in order, so results do not depend on step phase or speed.
 static void move_balls(Pool* p,double h){
  for(int i=0;i<16;i++){auto &b=p->balls[i];if(b.pocket>=0)continue;
- double ox=b.x,oy=b.y;
- b.x+=b.vx*h;b.y+=b.vy*h;
- // Capture is tested along the path up to the cushion line, so the mouth edge does not depend on step phase or speed.
- double cx=std::clamp(b.x,R,W-R),cy=std::clamp(b.y,R,H-R);
- for(int k=0;k<6;k++)if(seg_dist(ox,oy,cx,cy,holes[k][0],holes[k][1])<20){b.pocket=k;b.vx=b.vy=b.spin=0;break;}
- if(b.pocket>=0)continue;
  bool rail=false;
- if((b.x<R&&b.vx<0)||(b.x>W-R&&b.vx>0)){b.x=std::clamp(b.x,R,W-R);b.vy+=b.spin*(b.vx<0?1:-1)*.28;b.spin*=.5;b.vx*=-.85;rail=true;}
- if((b.y<R&&b.vy<0)||(b.y>H-R&&b.vy>0)){b.y=std::clamp(b.y,R,H-R);b.vx+=b.spin*(b.vy<0?-1:1)*.28;b.spin*=.5;b.vy*=-.85;rail=true;}
+ double left=h;
+ for(int guard=0;guard<8&&left>1e-12&&b.pocket<0;guard++){
+  enum{NONE,WALL_X,WALL_Y,TIP,HOLE} what=NONE;double best=left;int which=0;
+  // Pocket capture: a centre crossing the mouth line (or already past it).
+  for(int k=0;k<6;k++){
+   double cx=holes[k][0],cy=holes[k][1];bool side=k==1||k==4;double t=-1;
+   if(side){double sy=cy==0?1:-1,w=(b.y-cy)*sy,vw=b.vy*sy;
+    if(std::abs(b.x-cx)<KS){if(w<=0)t=0;else if(vw<0){t=-w/vw;if(std::abs(b.x+b.vx*t-cx)>=KS)t=-1;}}}
+   else{double sx=cx==0?1:-1,sy=cy==0?1:-1,u=(b.x-cx)*sx,w=(b.y-cy)*sy,s=b.vx*sx+b.vy*sy;
+    if(u>=-KR&&w>=-KR){if(u+w<=KC)t=0;else if(s<0)t=(KC-(u+w))/s;}}
+   if(t>=0&&t<=best){best=t;what=HOLE;which=k;}
+  }
+  // Straight cushions (only where there is cushion, not in a mouth).
+  if(b.vx!=0){double lim=b.vx<0?R:W-R,t=std::max(0.,(lim-b.x)/b.vx);
+   double y=b.y+b.vy*t;if(y>=KC&&y<=H-KC&&t<best){best=t;what=WALL_X;}}
+  if(b.vy!=0){double lim=b.vy<0?R:H-R,t=std::max(0.,(lim-b.y)/b.vy);
+   double x=b.x+b.vx*t;if(on_long_cushion(x)&&t<best){best=t;what=WALL_Y;}}
+  // Jaw tips.
+  double sp2=b.vx*b.vx+b.vy*b.vy;
+  if(sp2>0)for(int k=0;k<12;k++){
+   double dx=b.x-tips[k][0],dy=b.y-tips[k][1],dv=dx*b.vx+dy*b.vy;if(dv>=0)continue;
+   double cross=dx*b.vy-dy*b.vx,rr=(R+KR)*(R+KR),disc=sp2*rr-cross*cross;if(disc<=1e-7*sp2)continue;
+   double t=std::max(0.,(-dv-std::sqrt(disc))/sp2);if(t<best){best=t;what=TIP;which=k;}
+  }
+  b.x+=b.vx*best;b.y+=b.vy*best;left-=best;
+  if(what==HOLE){b.pocket=which;b.vx=b.vy=b.spin=0;}
+  else if(what==WALL_X){b.x=b.vx<0?R:W-R;b.vy+=b.spin*(b.vx<0?1:-1)*.28;b.spin*=.5;b.vx*=-.85;rail=true;}
+  else if(what==WALL_Y){b.y=b.vy<0?R:H-R;b.vx+=b.spin*(b.vy<0?-1:1)*.28;b.spin*=.5;b.vy*=-.85;rail=true;}
+  else if(what==TIP){double nx=b.x-tips[which][0],ny=b.y-tips[which][1],l=len(nx,ny);nx/=l;ny/=l;
+   double vn=b.vx*nx+b.vy*ny;b.vx-=(1+KE)*vn*nx;b.vy-=(1+KE)*vn*ny;b.spin*=.5;rail=true;}
+  else break;
+ }
+ if(b.pocket>=0)continue;
  if(rail&&p->first>=0){p->rail=true;if(i)p->rails|=1u<<i;}
  double speed=len(b.vx,b.vy);
  // Sliding balls (after a strike or an impact) feel twice the rolling drag until speed falls to 5/7 of the start, then roll.
@@ -117,7 +145,7 @@ void pool_step(Pool* p){
  }
  p->moving=false;for(auto &b:p->balls)if(b.pocket<0&&(b.vx||b.vy))p->moving=true;
 }
-int pool_version(){return 5;}
+int pool_version(){return 6;}
 int pool_set_ball(Pool* p,int id,double x,double y,double vx,double vy){
  if(id<0||id>15||!std::isfinite(x+y+vx+vy))return 0;
  p->balls[id]={x,y,vx,vy,0,-1,0};p->first=-1;p->rails=0;p->rail=false;
