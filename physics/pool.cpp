@@ -1,3 +1,8 @@
+// Replays must be bit-identical across architectures: never fuse multiply-add. Builds also pass -ffp-contract=off; this keeps
+// toolchains that cannot take that flag (cgo's allow-list rejects it) correct too. Clang takes only the flag.
+#if defined(__GNUC__) && !defined(__clang__)
+#pragma GCC optimize("fp-contract=off")
+#endif
 #include "pool.h"
 #include <algorithm>
 #include <array>

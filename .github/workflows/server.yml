@@ -1,0 +1,41 @@
+name: Go server
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  server:
+    strategy:
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.22'
+          cache: false
+      - name: Server tests and a two-process match
+        run: bash scripts/check-server.sh /tmp/server-out | tee /tmp/server.log
+      - name: Summary
+        run: |
+          grep -E "replay digest" /tmp/server-out/server.log >> "$GITHUB_STEP_SUMMARY" || true
+          grep -E "rack finished|two-client" /tmp/server.log >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: match-trace-${{ matrix.os }}
+          path: |
+            /tmp/server-out/alice.jsonl
+            /tmp/server-out/server.log
+  compare:
+    needs: server
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: traces
+      - name: x86-64 and ARM64 matches must be identical
+        run: |
+          ls -R traces
+          cmp traces/match-trace-ubuntu-24.04/alice.jsonl traces/match-trace-ubuntu-24.04-arm/alice.jsonl
+          # alice's seat depends on connection order; the shot lines themselves must still agree (the client name differs).
+          echo "identical match traces on both architectures: $(wc -l < traces/match-trace-ubuntu-24.04/alice.jsonl) shots" >> "$GITHUB_STEP_SUMMARY"
