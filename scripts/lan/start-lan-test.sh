@@ -73,5 +73,7 @@ fi
 mkdir -p "$here/data/laptop"
 # JUNIPER_ENGINE_ARGS and JUNIPER_CLIENT_ARGS are test hooks (extra Godot and game arguments); leave them unset for normal use.
 # shellcheck disable=SC2086
-XDG_DATA_HOME="$here/data/laptop" "$here/client/godot" ${JUNIPER_ENGINE_ARGS:-} --main-pack "$here/client/game.pck" -- --server="ws://127.0.0.1:$port/ws" ${JUNIPER_CLIENT_ARGS:-} > "$here/logs/client.log" 2>&1
+# Godot looks for the native library (bin/libpool.so) relative to the working directory, so start it inside client/.
+cd "$here/client"
+XDG_DATA_HOME="$here/data/laptop" ./godot ${JUNIPER_ENGINE_ARGS:-} --main-pack game.pck -- --server="ws://127.0.0.1:$port/ws" ${JUNIPER_CLIENT_ARGS:-} > "$here/logs/client.log" 2>&1
 echo "Desktop client closed; stopping the server."

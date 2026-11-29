@@ -32,8 +32,8 @@ lan_ip=$(sed -n 's/^ *type this in the .Server. box: *\([0-9.]*\).*/\1/p' "$out/
 echo "room $room; the launcher told the phone to use $lan_ip"
 mkdir -p "$out/phone-data"
 # The stand-in for the phone: the packaged client from the same bundle, reaching the server over the LAN address, short form.
-XDG_DATA_HOME="$out/phone-data" "$b/client/godot" --position 1070,0 --resolution 1040x690 --main-pack "$b/client/game.pck" -- \
-  --server="$lan_ip" --drive=guest --room="$room" --shots="$out/shots/phone" > "$out/phone.log" 2>&1 &
+(cd "$b/client" && XDG_DATA_HOME="$out/phone-data" exec ./godot --position 1070,0 --resolution 1040x690 --main-pack game.pck -- \
+  --server="$lan_ip" --drive=guest --room="$room" --shots="$out/shots/phone" > "$out/phone.log" 2>&1) &
 phone=$!
 pids+=("$phone")
 trace="$b/logs/server-trace.jsonl"
