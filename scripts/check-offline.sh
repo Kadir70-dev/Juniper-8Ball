@@ -28,6 +28,7 @@ run_scene() {
   fi
 }
 run_scene rules_test.gd 'Rule fixture failures: 0'
+run_scene spin_test.gd 'Spin control fixture failures: 0'
 run_scene i18n_test.gd 'I18N fixture failures: 0'
 run_scene cpu_test.gd 'CPU level fixture failures: 0'
 run_scene match_test.gd 'Rack completed from break'
