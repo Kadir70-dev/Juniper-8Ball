@@ -73,11 +73,14 @@ jobs:
           bt="$ANDROID_HOME/build-tools/$ANDROID_BUILD_TOOLS"
           cd build
           "$bt/aapt2" dump badging juniper-debug.apk | grep -E "^package|native-code"
-          unzip -l juniper-debug.apk | grep -E 'libpool|fonts/Noto'
-          unzip -l juniper-debug.apk | grep -q 'lib/arm64-v8a/libpool.so'
-          unzip -l juniper-debug.apk | grep -q 'assets/fonts/NotoSansArabic-Regular.ttf'
+          unzip -l juniper-debug.apk > apk-list.txt
+          grep -E 'libpool|fonts/Noto' apk-list.txt
+          grep -q 'lib/arm64-v8a/libpool.so' apk-list.txt
+          grep -q 'assets/fonts/NotoSansArabic-Regular.ttf' apk-list.txt
+          grep -q 'assets/build_info.txt' apk-list.txt
           "$bt/apksigner" verify juniper-debug.apk
-          unzip -p juniper-debug.apk lib/arm64-v8a/libpool.so | strings | grep -E '^JUNIPER_SIM_VERSION=' | tee sim-tag.txt
+          unzip -p juniper-debug.apk lib/arm64-v8a/libpool.so > libpool-from-apk.so
+          grep -a -o 'JUNIPER_SIM_VERSION=[0-9]*' libpool-from-apk.so | head -1 | tee sim-tag.txt
           test -s sim-tag.txt
           {
             echo "commit: $(git rev-parse HEAD)"
