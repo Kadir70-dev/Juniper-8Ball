@@ -1,0 +1,19 @@
+room H243; the launcher told the phone to use 192.168.20.139
+phone stand-in frozen (simulated Wi-Fi drop)
+server noticed the silent phone
+phone stand-in released (Wi-Fi back)
+PASS launcher printed a private LAN address for the phone
+PASS launcher self-check reached the server on the LAN address
+PASS server accepted shots 0..14 once each, in order
+PASS rack finished: winner seat 1, digest 3d450c5b4cdefe8b
+PASS desktop: observed winner 1, digest 3d450c5b4cdefe8b, shots 15
+PASS desktop: no desync or digest mismatch
+PASS phone stand-in: observed winner 1, digest 3d450c5b4cdefe8b, shots 15
+PASS phone stand-in: no desync or digest mismatch
+PASS server saw the phone go silent, then rejoin with its saved seat
+PASS phone stand-in rebuilt the table from history and the digest matched
+PASS phone stand-in was given a bare address and used the normalised ws://HOST:PORT/ws
+PASS no shot was rejected
+PASS status command reports the last accepted shot and digest
+RESULT PASS
+exit 0
