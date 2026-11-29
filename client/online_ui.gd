@@ -30,6 +30,7 @@ var last_digest = ""       # the server's table digest after that shot
 var show_diag = false
 var diag_clock = 0.0
 var last_written = ""
+var lift = 0.0              # how far the lobby is raised so the on-screen keyboard does not cover its fields and buttons
 
 func _init(table:Node2D):
 	t=table
@@ -182,6 +183,7 @@ func click(p:Vector2) -> bool:
 			refresh()
 		t.queue_redraw()
 		return true
+	p.y+=lift
 	if Rect2(280,404,230,48).has_point(p): create_room()
 	elif Rect2(530,346,230,40).has_point(p): join_room()
 	elif Rect2(530,404,230,48).has_point(p):
@@ -191,8 +193,25 @@ func click(p:Vector2) -> bool:
 	return true
 
 # ---- frame ----------------------------------------------------------------------------
+# The Android keyboard covers the lower part of the screen and the game does not resize for it, so raise the lobby by
+# as much as the keyboard covers of its bottom edge (the message line under the buttons is the lowest thing, at y=492).
+static func lift_for(kb:float,win:float) -> float:
+	if kb<=0 or win<=0: return 0.0
+	return clampf(492.0-(690.0-kb*690.0/win)+12.0,0.0,200.0)
+
+func update_lift():
+	var want=0.0
+	if screen=="lobby":
+		want=lift_for(DisplayServer.virtual_keyboard_get_height(),DisplayServer.window_get_size().y)
+	if absf(want-lift)<0.5: return
+	lift=want
+	server_edit.position=Vector2(280,276-lift)
+	code_edit.position=Vector2(280,346-lift)
+	t.queue_redraw()
+
 func process(delta:float):
 	if not active: return
+	update_lift()
 	net.poll(delta)
 	while not net.events.is_empty():
 		handle(net.events.pop_front())
@@ -419,6 +438,7 @@ func draw():
 		t.label(Vector2(448,102),t.T("your_turn" if mine else "their_turn"),16,t.GOLD if mine else t.INK,150,true)
 		return
 	t.draw_rect(Rect2(0,0,1040,690),Color(0,0,0,.62))
+	t.draw_set_transform(Vector2(0,-lift))
 	t.panel(Rect2(250,170,540,340),Color("#142924"),16)
 	t.label(Vector2(280,222),t.T("online"),28,t.GOLD,480)
 	if screen=="waiting":
@@ -427,6 +447,7 @@ func draw():
 		t.label(Vector2(280,432),message,17,t.GOLD,480)
 		t.panel(Rect2(405,452,230,44),Color("#2c4a41"),8)
 		t.label(Vector2(405,483),t.T("back"),18,t.INK,230,true)
+		t.draw_set_transform(Vector2.ZERO)
 		return
 	t.label(Vector2(280,268),t.T("server"),14,t.MUTE,480)
 	t.label(Vector2(280,338),t.T("room_code"),14,t.MUTE,230)
@@ -437,6 +458,7 @@ func draw():
 	t.panel(Rect2(530,404,230,48),Color("#2c4a41"),8)
 	t.label(Vector2(530,436),t.T("back"),18,t.INK,230,true)
 	t.label(Vector2(280,486),message,16,t.GOLD,480)
+	t.draw_set_transform(Vector2.ZERO)
 
 # ---- diagnostics -------------------------------------------------------------------------
 # Everything needed to report a problem: tap the room code or turn banner while playing. The same text is written to
