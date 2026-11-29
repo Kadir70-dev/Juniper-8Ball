@@ -33,7 +33,7 @@ echo "room $room; the launcher told the phone to use $lan_ip"
 mkdir -p "$out/phone-data"
 # The stand-in for the phone: the packaged client from the same bundle, reaching the server over the LAN address, short form.
 (cd "$b/client" && XDG_DATA_HOME="$out/phone-data" exec ./godot --position 1070,0 --resolution 1040x690 --main-pack game.pck -- \
-  --server="$lan_ip" --drive=guest --room="$room" --shots="$out/shots/phone" > "$out/phone.log" 2>&1) &
+  --server="$lan_ip:$port" --drive=guest --room="$room" --shots="$out/shots/phone" > "$out/phone.log" 2>&1) &
 phone=$!
 pids+=("$phone")
 trace="$b/logs/server-trace.jsonl"
