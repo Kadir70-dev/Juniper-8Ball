@@ -5,7 +5,8 @@
 #include <cmath>
 #include <cstring>
 #include <initializer_list>
-struct Ball {double x=0,y=0,vx=0,vy=0,spin=0; int pocket=-1; double slide=0;};  // slide: speed below which the ball rolls (0 = rolling)
+// wx,wy: top/back spin as the velocity the ball surface would roll at (a rolling ball has w = v). Slip is v - w.
+struct Ball {double x=0,y=0,vx=0,vy=0,spin=0; int pocket=-1; double wx=0,wy=0;};
 struct Pool {std::array<Ball,16> balls{}; int first=-1; unsigned rails=0; bool rail=false,moving=false;};
 constexpr double W=800,H=400,R=10,dt=1./480;
 // Replays must be bit-identical across architectures, so the engine uses only IEEE +,-,*,/,sqrt and fmod
@@ -43,15 +44,21 @@ int pool_respot_eight(Pool* p){for(int x=560;x<780;x++)if(clear(p,8,x,200)){p->b
  }
  return 0;
 }
-int pool_strike(Pool* p,double a,double power,double spin){
- if(p->moving||p->balls[0].pocket>=0||!std::isfinite(a+power+spin)||power<=0||power>1||std::abs(spin)>1)return 0;
- auto &b=p->balls[0];double s,co;sincos_det(a,s,co);b.vx=co*power*1400;b.vy=s*power*1400;b.spin=spin*120;b.slide=power*1400*5./7;
+// vert in [-1,1]: -1 full draw, 0 stun (centre hit, no spin), +1 full follow. The tip offset at |vert|=1 is half a ball radius,
+// which gives a spin velocity of 5/2*0.5 = 1.25 times the cue ball speed.
+constexpr double VERT_SPIN=1.25;
+int pool_strike_ex(Pool* p,double a,double power,double spin,double vert){
+ if(p->moving||p->balls[0].pocket>=0||!std::isfinite(a+power+spin+vert)||power<=0||power>1||std::abs(spin)>1||std::abs(vert)>1)return 0;
+ auto &b=p->balls[0];double s,co;sincos_det(a,s,co);b.vx=co*power*1400;b.vy=s*power*1400;b.spin=spin*120;
+ b.wx=b.vx*vert*VERT_SPIN;b.wy=b.vy*vert*VERT_SPIN;
  p->first=-1;p->rails=0;p->rail=false;p->moving=true;return 1;
 }
+int pool_strike(Pool* p,double a,double power,double spin){return pool_strike_ex(p,a,power,spin,0);}
 // Cushions end in rounded jaw tips (radius KR, centre recessed KR behind the cushion line so a ball hugging the rail
 // brushes the tip tangentially). A ball drops when its centre crosses the mouth line between the tips: the straight
 // line between them for corners, the cushion line for side pockets.
 constexpr double KR=4,KE=.7,KC=28,KS=30.7;
+constexpr double SLIDE_A=330;  // cloth sliding deceleration, px/s^2 (v8 baseline: the old 2x rolling drag at 700 px/s)
 constexpr double tips[12][2]={{KC,-KR},{-KR,KC},{W-KC,-KR},{W+KR,KC},{W-KC,H+KR},{W+KR,H-KC},{KC,H+KR},{-KR,H-KC},
  {W/2-KS,-KR},{W/2+KS,-KR},{W/2-KS,H+KR},{W/2+KS,H+KR}};
 static bool on_long_cushion(double x){return (x>=KC&&x<=W/2-KS)||(x>=W/2+KS&&x<=W-KC);}
@@ -85,20 +92,32 @@ static void move_balls(Pool* p,double h){
    double t=std::max(0.,(-dv-std::sqrt(disc))/sp2);if(t<best){best=t;what=TIP;which=k;}
   }
   b.x+=b.vx*best;b.y+=b.vy*best;left-=best;
-  if(what==HOLE){b.pocket=which;b.vx=b.vy=b.spin=0;}
-  else if(what==WALL_X){b.x=b.vx<0?R:W-R;b.vy+=b.spin*(b.vx<0?1:-1)*.28;b.spin*=.5;b.vx*=-.85;rail=true;}
-  else if(what==WALL_Y){b.y=b.vy<0?R:H-R;b.vx+=b.spin*(b.vy<0?-1:1)*.28;b.spin*=.5;b.vy*=-.85;rail=true;}
+  if(what==HOLE){b.pocket=which;b.vx=b.vy=b.spin=b.wx=b.wy=0;}
+  else if(what==WALL_X){b.x=b.vx<0?R:W-R;b.vy+=b.spin*(b.vx<0?1:-1)*.28;b.spin*=.5;b.vx*=-.85;b.wx*=-.85;rail=true;}
+  else if(what==WALL_Y){b.y=b.vy<0?R:H-R;b.vx+=b.spin*(b.vy<0?-1:1)*.28;b.spin*=.5;b.vy*=-.85;b.wy*=-.85;rail=true;}
   else if(what==TIP){double nx=b.x-tips[which][0],ny=b.y-tips[which][1],l=len(nx,ny);nx/=l;ny/=l;
-   double vn=b.vx*nx+b.vy*ny;b.vx-=(1+KE)*vn*nx;b.vy-=(1+KE)*vn*ny;b.spin*=.5;rail=true;}
+   double vn=b.vx*nx+b.vy*ny;b.vx-=(1+KE)*vn*nx;b.vy-=(1+KE)*vn*ny;double wn=b.wx*nx+b.wy*ny;b.wx-=(1+KE)*wn*nx;b.wy-=(1+KE)*wn*ny;b.spin*=.5;rail=true;}
   else break;
  }
  if(b.pocket>=0)continue;
  if(rail&&p->first>=0){p->rail=true;if(i)p->rails|=1u<<i;}
- double speed=len(b.vx,b.vy);
- // Sliding balls (after a strike or an impact) feel twice the rolling drag until speed falls to 5/7 of the start, then roll.
- double drag=(74.+.13*speed)*(b.slide>0&&speed>b.slide?2.:1.);
- double k=speed>0?std::max(0.,1.-drag*h/speed):0;
- b.vx*=k;b.vy*=k;if(speed*k<=b.slide)b.slide=0;b.spin*=h==dt?.9992:1-.0008*(h/dt);
+ // Cloth friction. A slipping ball (v != w) is pushed along the slip direction until it rolls at (5v+2w)/7; w gains
+ // 5/2 of the speed change (solid sphere). A rolling ball feels rolling drag.
+ double ux=b.vx-b.wx,uy=b.vy-b.wy,slip=len(ux,uy);
+ if(slip>1e-9){
+  double dv=SLIDE_A*h;
+  if(3.5*dv>=slip){double fx=(5*b.vx+2*b.wx)/7,fy=(5*b.vy+2*b.wy)/7;b.vx=b.wx=fx;b.vy=b.wy=fy;}
+  else{double ex=ux/slip,ey=uy/slip;b.vx-=ex*dv;b.vy-=ey*dv;b.wx+=ex*dv*2.5;b.wy+=ey*dv*2.5;}
+ }else{
+  double speed=len(b.vx,b.vy),drag=74.+.13*speed;
+  double k=speed>0?std::max(0.,1.-drag*h/speed):0;
+  b.vx*=k;b.vy*=k;b.wx=b.vx;b.wy=b.vy;
+ }
+ b.spin*=h==dt?.9992:1-.0008*(h/dt);
+ // A ball that stops beyond the cushion line is over a pocket mouth with nothing under it: it drops into the nearest hole.
+ if(b.vx==0&&b.vy==0&&b.wx==0&&b.wy==0&&(b.x<R-1e-9||b.x>W-R+1e-9||b.y<R-1e-9||b.y>H-R+1e-9)){
+  int best=0;double bd=1e18;for(int k=0;k<6;k++){double d=len(b.x-holes[k][0],b.y-holes[k][1]);if(d<bd){bd=d;best=k;}}
+  b.pocket=best;b.spin=0;}
  }
 }
 // Ball-ball contacts are gathered first and solved together (projected Jacobi),
@@ -134,7 +153,6 @@ static void collide(Pool* p){
   }
   for(int i=0;i<16;i++){p->balls[i].vx+=dvx[i];p->balls[i].vy+=dvy[i];}
  }
- for(int k=0;k<m;k++)for(int id:{c[k].i,c[k].j}){auto &b=p->balls[id];b.slide=len(b.vx,b.vy)*5./7;}
 }
 void pool_step(Pool* p){
  if(!p->moving)return;
@@ -144,23 +162,23 @@ void pool_step(Pool* p){
   int steps=std::clamp(int(std::ceil(fast*dt/(R*.5))),1,4096);
   for(int s=0;s<steps;s++){move_balls(p,dt/steps);collide(p);}
  }
- p->moving=false;for(auto &b:p->balls)if(b.pocket<0&&(b.vx||b.vy))p->moving=true;
+ p->moving=false;for(auto &b:p->balls)if(b.pocket<0&&(b.vx||b.vy||b.wx||b.wy))p->moving=true;
 }
-#define SIM_VERSION 7
+#define SIM_VERSION 8
 #define STR2(x) #x
 #define STR(x) STR2(x)
 __attribute__((used)) const char pool_sim_tag[]="JUNIPER_SIM_VERSION=" STR(SIM_VERSION);
 int pool_version(){return SIM_VERSION;}
 unsigned long long pool_replay_digest_trace(double out[4],PoolTick tick,void* user){
  Pool* p=pool_create();unsigned long long h=1469598103934665603ull;
- // Three break-style shots, then four jaw and pocket scenarios: rail-hugging into a corner, a clip of a side-pocket tip,
+ // Three break-style shots (the last two with draw and follow), then four jaw and pocket scenarios: rail-hugging into a corner, a clip of a side-pocket tip,
  // a shallow corner shot and a straight side-pocket drop.
- const double shots[3][3]={{0.0,1.0,0.0},{0.31,0.6,-0.5},{-0.7,0.8,1.0}};
+ const double shots[3][4]={{0.0,1.0,0.0,0.0},{0.31,0.6,-0.5,-0.8},{-0.7,0.8,1.0,0.6}};   // angle, power, side spin, top/back spin
  const double setups[4][6]={{2,150,10,-450,0,0},{3,424,150,0,-600,0},{4,700,40,450,-120,0},{5,400,300,30,600,0}};
  for(int shot=0;shot<7;shot++){
   if(shot<3){
    if(pool_read(p,2,0)>=0)pool_place(p,200,200);
-   pool_strike(p,shots[shot][0],shots[shot][1],shots[shot][2]);
+   pool_strike_ex(p,shots[shot][0],shots[shot][1],shots[shot][2],shots[shot][3]);
   }else{auto &s=setups[shot-3];pool_set_ball(p,int(s[0]),s[1],s[2],s[3],s[4]);}
   for(int n=0;n<6000&&(n==0||pool_read(p,3,0));n++){pool_step(p);if(tick)tick(p,shot,n,user);}
   for(int i=0;i<16;i++)for(int f=0;f<3;f++){double v=pool_read(p,f,i);unsigned long long bits;std::memcpy(&bits,&v,sizeof bits);h=(h^bits)*1099511628211ull;}
@@ -171,9 +189,9 @@ unsigned long long pool_replay_digest_trace(double out[4],PoolTick tick,void* us
 unsigned long long pool_replay_digest(double out[4]){return pool_replay_digest_trace(out,nullptr,nullptr);}
 int pool_set_ball(Pool* p,int id,double x,double y,double vx,double vy){
  if(id<0||id>15||!std::isfinite(x+y+vx+vy))return 0;
- p->balls[id]={x,y,vx,vy,0,-1,0};p->first=-1;p->rails=0;p->rail=false;
+ p->balls[id]={x,y,vx,vy,0,-1,vx,vy};p->first=-1;p->rails=0;p->rail=false;
  p->moving=false;for(auto &b:p->balls)if(b.pocket<0&&(b.vx||b.vy))p->moving=true;return 1;}
 int pool_remove(Pool* p,int id){if(id<0||id>15)return 0;p->balls[id]={0,0,0,0,0,0};return 1;}
 double pool_read(const Pool* p,int f,int i){if(i<0||i>15)return -1;auto &b=p->balls[i];
- switch(f){case 0:return b.x;case 1:return b.y;case 2:return b.pocket;case 3:return p->moving;case 4:return p->first;case 5:return p->rail;case 6:return std::popcount(p->rails);case 7:return b.vx;case 8:return b.vy;case 9:return b.spin;default:return -1;}}
+ switch(f){case 0:return b.x;case 1:return b.y;case 2:return b.pocket;case 3:return p->moving;case 4:return p->first;case 5:return p->rail;case 6:return std::popcount(p->rails);case 7:return b.vx;case 8:return b.vy;case 9:return b.spin;case 10:return b.wx;case 11:return b.wy;default:return -1;}}
 }

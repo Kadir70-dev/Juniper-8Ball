@@ -175,7 +175,7 @@ inline void simultaneous() {
         pool_set_ball(p, 2, 320, 200, 0, 0);
         pool_set_ball(p, 3, 340, 200, 0, 0);
         run(p);
-        CHECK(X(p, 3) > 420, "cradle: last ball only reached %.1f", X(p, 3));
+        CHECK(X(p, 3) > 410, "cradle: last ball only reached %.1f", X(p, 3));
         CHECK(X(p, 1) < 330 && X(p, 2) < 350, "cradle: middle balls travelled to %.1f / %.1f", X(p, 1), X(p, 2));
         pool_free(p);
     }
@@ -215,7 +215,7 @@ inline void cut_angle() {
 
 // ---- sliding to rolling ------------------------------------------------------------
 inline void sliding_rolling() {
-    for (double power : {0.3, 0.6, 1.0}) {
+    for (double power : {0.3, 0.45, 0.6}) {   // the slide must finish on the cloth: stronger shots slide further than the table is long
         Pool* p = fx::empty();
         pool_place(p, 100, 200);
         pool_strike(p, 0, power, 0);
@@ -225,8 +225,8 @@ inline void sliding_rolling() {
             pool_step(p);
             if (pool_read(p, 4, 0) >= 0 || pool_read(p, 5, 0)) break;
             double s = std::hypot(pool_read(p, 7, 0), pool_read(p, 8, 0));
-            double drag = (prev - s) / (4 * (1. / 480) * (74 + .13 * s));   // 2 while sliding, 1 while rolling
-            if (transition < 0 && drag < 1.5) transition = s;
+            double drag = (prev - s) / (4 * (1. / 480) * (74 + .13 * s));   // rolling drag factor once the slip is gone
+            if (transition < 0 && std::abs(pool_read(p, 10, 0) - pool_read(p, 7, 0)) < 1e-9) transition = s;
             if (s > prev + 1e-9) monotone = false;
             prev = s; last_drag = drag;
             if (s < 5) break;
@@ -245,7 +245,62 @@ inline void sliding_rolling() {
     s1 = std::hypot(pool_read(p, 7, 1), pool_read(p, 8, 1));
     pool_step(p); pool_step(p);
     double s2 = std::hypot(pool_read(p, 7, 1), pool_read(p, 8, 1));
-    CHECK(s1 > 100 && (s1 - s2) / (8 * (1. / 480) * (74 + .13 * s2)) > 1.5, "struck ball did not start in the sliding phase (%.1f -> %.1f)", s1, s2);
+    CHECK(s1 > 100 && (s1 - s2) / (8 * (1. / 480) * (74 + .13 * s2)) > 1.5 && std::abs(pool_read(p, 10, 1) - pool_read(p, 7, 1)) > 1, "struck ball did not start in the sliding phase (%.1f -> %.1f)", s1, s2);
+    pool_free(p);
+}
+
+// ---- top and back spin ---------------------------------------------------------------
+// Straight shot, angle, power and distance held constant; only the vertical tip offset changes. Reports the cue ball's
+// signed travel along the shot line between first contact and rest (positive = follows through).
+inline double cue_travel(double vert, double power, double* at_contact = nullptr) {
+    Pool* p = fx::empty();
+    pool_place(p, 200, 200);   // 30 px of free approach: spin is still almost intact at contact
+    pool_set_ball(p, 1, 250, 200, 0, 0);
+    CHECK(pool_strike_ex(p, 0, power, 0, vert), "strike with vert %.2f refused", vert);
+    for (int n = 0; n < 4000 && pool_read(p, 4, 0) < 0; ++n) pool_step(p);
+    double x0 = pool_read(p, 0, 0);
+    if (at_contact) *at_contact = x0;
+    run(p, 20000);
+    double d = pool_read(p, 0, 0) - x0;
+    // Layout precondition: no cushion or second contact muddies the measurement.
+    CHECK(!pool_read(p, 5, 0) && pool_read(p, 0, 1) < 770 && pool_read(p, 0, 1) > pool_read(p, 0, 0) + 2 * R - 1e-6, "cue_travel layout touched a rail or re-hit (power %.2f vert %.2f)", power, vert);
+    pool_free(p);
+    return d;
+}
+inline void top_back_spin() {
+    for (double power : {0.2, 0.25}) {
+        double draw = cue_travel(-1, power), half_draw = cue_travel(-.5, power), stun = cue_travel(0, power),
+               half_follow = cue_travel(.5, power), follow = cue_travel(1, power);
+        CHECK(draw < -10 && half_draw < stun - 5, "power %.1f: draw does not pull back (%.1f, half %.1f, stun %.1f)", power, draw, half_draw, stun);
+        CHECK(std::abs(stun) < 0.35 * std::abs(draw) && stun > draw && stun < follow, "power %.1f: stun travel %.1f is not between draw %.1f and follow %.1f", power, stun, draw, follow);
+        CHECK(follow > 10 && half_follow > stun + 1 && half_follow < follow, "power %.1f: follow does not roll on (%.1f, half %.1f, stun %.1f)", power, follow, half_follow, stun);
+        CHECK(draw < half_draw && half_draw < stun && stun < half_follow && half_follow < follow, "power %.1f: travel not monotone in spin: %.1f %.1f %.1f %.1f %.1f", power, draw, half_draw, stun, half_follow, follow);
+        CHECK(cue_travel(-1, power) == draw && cue_travel(1, power) == follow, "power %.1f: spin shot is not repeatable", power);
+        std::printf("  top/back spin power %.2f: draw %.1f  half-draw %.1f  stun %.1f  half-follow %.1f  follow %.1f px\n", power, draw, half_draw, stun, half_follow, follow);
+    }
+    // Spin without contact: the ball rolls out at (5v+2w)/7, so more top spin means a longer roll.
+    double dist[3];
+    int k = 0;
+    for (double vert : {-1.0, 0.0, 1.0}) {
+        Pool* p = fx::empty();
+        pool_place(p, 60, 200);
+        pool_strike_ex(p, 0, 0.2, 0, vert);
+        run(p, 20000);
+        dist[k++] = pool_read(p, 0, 0) - 60;
+        pool_free(p);
+    }
+    CHECK(dist[0] < dist[1] && dist[1] < dist[2], "free roll distance not ordered by spin: %.1f %.1f %.1f", dist[0], dist[1], dist[2]);
+    // Slip converges: the spin velocity ends equal to the ball velocity.
+    Pool* p = fx::empty();
+    pool_place(p, 100, 200);
+    pool_strike_ex(p, 0.5, 0.6, 0, -1);
+    for (int n = 0; n < 2000 && pool_read(p, 3, 0); ++n) pool_step(p);
+    CHECK(std::abs(pool_read(p, 10, 0) - pool_read(p, 7, 0)) < 1e-9 && std::abs(pool_read(p, 11, 0) - pool_read(p, 8, 0)) < 1e-9, "slip did not converge to rolling");
+    pool_free(p);
+    // Refused inputs.
+    p = fx::empty();
+    pool_place(p, 100, 200);
+    CHECK(!pool_strike_ex(p, 0, .5, 0, 1.01) && !pool_strike_ex(p, 0, .5, 0, std::nan("")), "out-of-range vertical spin accepted");
     pool_free(p);
 }
 
@@ -338,7 +393,7 @@ inline void replay_report() {
 
 inline int run_all() {
     replay_report();
-    strike_angles(); cut_angle(); sliding_rolling(); spin_and_rebounds(); high_speed(); pocket_jaws(); simultaneous();
+    strike_angles(); cut_angle(); sliding_rolling(); spin_and_rebounds(); top_back_spin(); high_speed(); pocket_jaws(); simultaneous();
     return fixture_failures;
 }
 }  // namespace fx

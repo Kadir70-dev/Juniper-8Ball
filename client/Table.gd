@@ -1,8 +1,8 @@
 extends Node2D
 const I18N = preload("res://i18n.gd")
 const SETTINGS = "user://settings.cfg"
-const REPLAY_EXPECTED = "d93b26b0ce79420a"  # digest for simulation version REPLAY_VERSION; update with every replay-affecting change
-const REPLAY_VERSION = 7
+const REPLAY_EXPECTED = "773bd6923fe1cc31"  # digest for simulation version REPLAY_VERSION; update with every replay-affecting change
+const REPLAY_VERSION = 8
 const REPLAY_LOG = "user://replay.txt"
 const AIM_SIGMA = [0.0,0.006,0.005,0.0018,0.0]
 const POWER_SIGMA = [0.0,0.15,0.08,0.04,0.0]
@@ -23,7 +23,8 @@ var winner = -1
 var called = -1
 var aim = 0.0
 var power = 0.85
-var spin = 0.0
+var spin = 0.0   # side spin, -1..1
+var vert = 0.0   # top (+) / back (-) spin, -1..1
 var before = []
 var pots = []
 var seen = []
@@ -168,6 +169,7 @@ func reset_game():
 	aim=0
 	power=.85
 	spin=0
+	vert=0
 	rack_confirm=false
 	say([["intro",0]])
 	queue_redraw()
@@ -183,7 +185,7 @@ func shoot():
 	for i in 16: before.append(int(read(2,i)))
 	seen=before.duplicate()
 	pots.clear()
-	if engine.call(2,aim,power,spin)>0:
+	if engine.call(2,aim,power,spin,vert)>0:
 		running=true
 		shots+=1
 		old_first=-1
@@ -226,6 +228,7 @@ func resolve_shot():
 	hand=foul
 	called=-1
 	spin=0
+	vert=0
 	if foul:
 		var why="foul_scratch" if scratch else ("foul_break" if bad_break else ("foul_first" if wrong else "foul_rail"))
 		say([[why,-1],["foul_tail",turn]]," · ")
@@ -246,6 +249,7 @@ func resolve_practice(scratch:bool):
 	opening=false
 	called=-1
 	spin=0
+	vert=0
 	cpu_delay=.55
 	if not left:
 		engine.call(0)
@@ -349,7 +353,9 @@ func _unhandled_input(event):
 func adjust(p:Vector2):
 	match dragging:
 		"power": power=clampf((p.x-185)/213,.03,1)
-		"spin": spin=clampf((p.x-590)/72,-1,1)
+		"spin":
+			spin=clampf((p.x-590)/72,-1,1)
+			vert=clampf((633-p.y)/24,-1,1)
 		"aim": aim=pos(0).angle_to_point(p-ORIGIN)
 	queue_redraw()
 
@@ -501,8 +507,10 @@ func _draw():
 	draw_line(Vector2(185,635),Vector2(185+213*power,635),GOLD,5)
 	draw_circle(Vector2(185+213*power,635),8,INK,true,-1,true)
 	label(Vector2(447,642),T("spin"),16,INK,65)
-	draw_line(Vector2(518,635),Vector2(662,635),Color("#40554d"),4)
-	draw_circle(Vector2(590+spin*72,635),7,INK,true,-1,true)
+	panel(Rect2(518,609,144,48),Color("#2c4a41"),7)   # cue-ball face: x = side spin, y = top (up) / back (down) spin
+	draw_line(Vector2(590,611),Vector2(590,655),Color("#40554d"),1.5)
+	draw_line(Vector2(520,633),Vector2(660,633),Color("#40554d"),1.5)
+	draw_circle(Vector2(590+spin*72,633-vert*24),7,GOLD,true,-1,true)
 	for k in 2:
 		panel(Rect2(676+k*48,612,44,48),Color("#2c4a41"),7)
 		label(Vector2(676+k*48,643),"‹" if k==0 else "›",26,INK,44,true)

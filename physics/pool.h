@@ -8,6 +8,8 @@ void pool_free(Pool*);
 void pool_rack(Pool*);
 void pool_step(Pool*);
 int pool_strike(Pool*,double angle,double power,double spin);
+// vert: -1 draw, 0 stun, +1 follow (top/back spin). pool_strike is pool_strike_ex with vert 0.
+int pool_strike_ex(Pool*,double angle,double power,double spin,double vert);
 int pool_place(Pool*,double x,double y);
 int pool_respot_eight(Pool*);
 double pool_read(const Pool*,int field,int index);
@@ -25,7 +27,7 @@ unsigned long long pool_replay_digest_trace(double out[4],PoolTick tick,void* us
 // Readable in a stripped library: strings libpool.so | grep JUNIPER_SIM_VERSION
 extern const char pool_sim_tag[];
 // Fields 0/1 x/y, 2 pocket (-1 on cloth), 3 moving, 4 first contact,
-// 5 post-contact rail, 6 distinct object balls hitting a rail this shot, 7/8 vx/vy, 9 side spin.
+// 5 post-contact rail, 6 distinct object balls hitting a rail this shot, 7/8 vx/vy, 9 side spin, 10/11 top/back spin velocity wx/wy.
 #ifdef __cplusplus
 }
 #endif
