@@ -149,7 +149,9 @@ Branch feature/gate-1-spin-calibration, based on tag phone-test-1 (9536c6f). The
 - Corner jaw tips moved from 22 to 28 px (chord about 2 ball diameters, as measured against the Expert potting loss recorded above). Side tips unchanged.
 - The shared replay (pool_replay_digest_trace, used by the native test, the CI trace and the debug runner on the phone) now has seven steps: the three break shots plus four jaw and pocket scenarios (rail-hugging into a corner, clipping a side-pocket tip, a shallow corner shot, a straight side-pocket drop). The old three-shot replay could not see corner geometry: it gave the same digest with tips at 22 and 28 px. The new one gives 46a8b498ca9ead9e at 22 and d93b26b0ce79420a at 28.
 - Version 7 digest: d93b26b0ce79420a (x86-64 local at -O0, -O2, -O3 -march=native and with sanitizers). Constants updated in client/Table.gd (REPLAY_EXPECTED, REPLAY_VERSION).
+- CI run https://github.com/Kadir70-dev/Juniper-8Ball/actions/runs/46206210531: x86-64 and ARM64 digests both d93b26b0ce79420a, 2,244 ticks including the jaw scenarios, no divergent tick.
 - `bash scripts/check-offline.sh`: native fixtures pass, rules 0 failures, localization 0 failures, CPU levels potted 11, 41, 64 and 80 of 80 (ordering restored; thresholds unchanged), rack completed in 22 shots (Player 2 wins), extension replay matches the native digest.
+- Next on this branch: top and back spin (vertical spin axis, new strike entry point, UI control), then calibration of sliding drag and restitution; each behind new fixtures with a version bump.
 
 ## Claude workflow handoff
 Verified `scripts/check-offline.sh` on Linux x86-64 with Godot 4.7.2: native tests, rules fixtures and a full rack pass; simulation version 5; x86-64 and ARM64 CI replays identical.
