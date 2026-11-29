@@ -36,7 +36,6 @@ func run():
 	check(table.online.click(Vector2(520,80)) and table.online.show_diag,"banner tap did not open diagnostics")
 	check(FileAccess.file_exists(UI.DIAG_FILE) and FileAccess.get_file_as_string(UI.DIAG_FILE).contains("K7Q2"),"diagnostics file not written")
 	check(table.online.click(Vector2(10,10)) and not table.online.show_diag,"a tap did not close diagnostics")
-	table.tone.free()
 	table.free()
 	print("Online UI fixture failures: ",failures)
 	quit(1 if failures else 0)

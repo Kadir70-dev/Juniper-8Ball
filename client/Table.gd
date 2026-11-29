@@ -3,6 +3,8 @@ const I18N = preload("res://i18n.gd")
 const ONLINE = preload("res://online.gd")
 const ONLINE_UI = preload("res://online_ui.gd")
 const DRIVER = preload("res://online_driver.gd")
+const SFX = preload("res://sfx.gd")
+const FX = preload("res://fx.gd")
 const SETTINGS = "user://settings.cfg"
 const REPLAY_EXPECTED = "9385aa2e0f1c1817"  # digest for simulation version REPLAY_VERSION; update with every replay-affecting change
 const REPLAY_VERSION = 10
@@ -46,9 +48,15 @@ var dragging = ""
 var cpu = false
 var practice = false
 var cpu_delay = 0.0
-var sound = true
+var sound = true:
+	set(v):
+		sound=v
+		if sfx!=null: sfx.enabled=v
+var sfx = null
+var fx = null
+var prev_v: Array = []      # ball velocities one physics step ago, to hear impacts as sudden velocity changes
+var pot_run = 0             # balls potted so far in the shot that is playing (the streak ladder)
 var help = false
-var tone = AudioStreamPlayer.new()
 var old_first = -1
 var rack_confirm = false
 var font: Font = ThemeDB.fallback_font
@@ -131,16 +139,12 @@ func _ready():
 		lang=I18N.from_locale(OS.get_locale_language())
 		help=true
 	rng.randomize()
-	add_child(tone)
-	var wave = AudioStreamWAV.new()
-	wave.format = AudioStreamWAV.FORMAT_16_BITS
-	wave.mix_rate = 22050
-	var data = PackedByteArray()
-	data.resize(2200)
-	for i in range(1100):
-		data.encode_s16(i*2,int(8500*exp(-i/155.0)*sin(i*(0.24+0.002*i))))
-	wave.data = data
-	tone.stream = wave
+	sfx=SFX.new()
+	add_child(sfx)
+	sfx.enabled=sound
+	sfx.preload_all()
+	fx=FX.new()
+	fx.reduced=OS.get_environment("JUNIPER_REDUCED_MOTION")!=""
 	reset_game()
 	online=ONLINE_UI.new(self)
 	if not ONLINE.load_saved().is_empty(): online.open()   # a saved seat: take it back
@@ -209,11 +213,88 @@ func shoot():
 		shots+=1
 		old_first=-1
 		say([["moving",-1]])
-		if sound: tone.play()
+		shot_started()
 	queue_redraw()
+
+# ---- sound and visual feedback (presentation only; none of this feeds the physics or the rules) -----------------------------
+# The cue struck the ball: called right after the engine took the shot, for offline play and for every animated online shot.
+func shot_started(shot_aim=null,shot_power=null):
+	if sfx==null: return
+	var a=aim if shot_aim==null else float(shot_aim)
+	var w=power if shot_power==null else float(shot_power)
+	sfx.cue(w,opening)
+	fx.strike(a,w,opening)
+	pot_run=0
+	prev_v.clear()
+	for i in 16: prev_v.append(Vector2(read(7,i),read(8,i)))
+
+# The engine reports no collision events, so impacts are heard as sudden velocity changes (friction changes velocity slowly).
+func hear_impacts():
+	if sfx==null: return
+	var hit=0.0
+	var hit_at=Vector2.ZERO
+	var rail=0.0
+	var rail_at=Vector2.ZERO
+	var now:Array=[]
+	for i in 16:
+		now.append(Vector2(read(7,i),read(8,i)) if read(2,i)<0 else Vector2.ZERO)
+	if prev_v.size()==16:
+		for i in 16:
+			var dv=(now[i]-prev_v[i]).length()
+			if dv<90.0 or read(2,i)>=0: continue
+			var p=pos(i)
+			var touching=false
+			for j in 16:
+				if j!=i and read(2,j)<0 and pos(j).distance_to(p)<21.5:
+					touching=true
+					break
+			var near_rail=p.x<14.0 or p.x>786.0 or p.y<14.0 or p.y>386.0
+			if near_rail and not touching:
+				if dv>rail:
+					rail=dv
+					rail_at=p
+			elif dv>hit:
+				hit=dv
+				hit_at=p
+	prev_v=now
+	if hit>0.0:
+		sfx.ball_hit(hit)
+		fx.impact(ORIGIN+hit_at,clampf(hit/1800.0,0.0,1.0))
+	if rail>0.0:
+		sfx.cushion(rail)
+		fx.impact(ORIGIN+rail_at,clampf(rail/1500.0,0.0,1.0)*0.6)
+
+func on_pot(i:int):
+	if sfx==null: return
+	var at=ORIGIN+HOLES[int(read(2,i))]
+	if i==0:
+		sfx.play("pocket",-5.0)
+		fx.ring(at,Color("#d9534f"),8,46,0.5,4.0)
+		fx.burst(at,Color("#d9534f"),10,150)
+		return
+	pot_run+=1
+	sfx.pot(pot_run-1)
+	fx.pot(at,Color(COLORS[i if i<=8 else i-8]),pot_run-1)
+
+# The shot has been ruled on: win, foul or the turn changing hands.
+func outcome_fx(foul:bool,turn_changed:bool):
+	if sfx==null: return
+	if winner>=0:
+		var mine=(winner==online.net.seat) if is_online() else (winner==0 or not cpu)
+		sfx.win(mine)
+		fx.celebrate(Vector2(520,320),mine)
+	elif foul:
+		sfx.foul()
+		fx.say(Vector2(520,300),T("fx_foul"),Color("#e0736c"),34,1.3)
+		fx.shake=maxf(fx.shake,0.0 if fx.reduced else 3.0)
+	elif turn_changed:
+		var mine=(turn==online.net.seat) if is_online() else true
+		sfx.turn_change(mine)
+		fx.turn_banner(T("your_turn" if turn==online.net.seat else "their_turn") if is_online() else T("to_shoot")%player(turn))
 
 func resolve_shot():
 	running=false
+	var turn_before=turn
 	var first=int(read(4))
 	var scratch=0 in pots
 	var made=false
@@ -230,6 +311,7 @@ func resolve_shot():
 	if 8 in pots and not opening:
 		winner=turn if on_black and not foul and called==int(read(2,8)) else 1-turn
 		say([["wins_rack",winner]])
+		outcome_fx(false,false)
 		queue_redraw()
 		return
 	if 8 in pots: engine.call(5)
@@ -253,6 +335,7 @@ func resolve_shot():
 		say([[why,-1],["foul_tail",turn]]," · ")
 	else:
 		say([["continues" if keep else "to_shoot",turn]]+([["call8",-1]] if cleared() else []))
+	outcome_fx(foul,turn!=turn_before)
 	cpu_delay=.55
 	queue_redraw()
 
@@ -284,6 +367,9 @@ func resolve_practice(scratch:bool):
 
 func _process(delta):
 	if online!=null: online.process(delta)
+	if fx!=null:
+		fx.update(delta)
+		if fx.active(): queue_redraw()
 
 func _physics_process(delta):
 	if dragging=="nudge" and not running:
@@ -297,9 +383,9 @@ func _physics_process(delta):
 			if seen[i]<0 and read(2,i)>=0:
 				pots.append(i)
 				seen[i]=int(read(2,i))
-		if old_first<0 and read(4)>=0:
-			old_first=int(read(4))
-			if sound: tone.play()
+				on_pot(i)
+		if old_first<0 and read(4)>=0: old_first=int(read(4))
+		hear_impacts()
 		if read(3)==0:
 			if is_online(): online.finish()
 			else: resolve_shot()
@@ -388,7 +474,10 @@ func _unhandled_input(event):
 # Godot emulates mouse events from the primary touch by default.
 func adjust(p:Vector2):
 	match dragging:
-		"power": power=clampf((p.x-185)/213,.03,1)
+		"power":
+			var before_step=int(power*20)
+			power=clampf((p.x-185)/213,.03,1)
+			if sfx!=null and int(power*20)!=before_step: sfx.ui("tick")
 		"spin":
 			spin=clampf((p.x-590)/72,-1,1)
 			vert=clampf((633-p.y)/24,-1,1)
@@ -396,6 +485,7 @@ func adjust(p:Vector2):
 	queue_redraw()
 
 func click(p:Vector2):
+	if fx!=null and not running: fx.ring(p,Color(1,1,1,.4),3,24,0.28,2.0)
 	if not replay_lines.is_empty():
 		replay_lines=[]
 	elif OS.is_debug_build() and p.y<56 and p.x<395 and not running:
@@ -410,12 +500,21 @@ func click(p:Vector2):
 			if is_online(): online.leave()
 			else: reset_game()
 		rack_confirm=false
-	elif p.y<56 and p.x>906: help=true
-	elif p.y<56 and p.x>807: sound=not sound
-	elif p.y<56 and p.x>690: rack_confirm=true
+	elif p.y<56 and p.x>906:
+		help=true
+		if sfx!=null: sfx.ui()
+	elif p.y<56 and p.x>807:
+		if sound and sfx!=null: sfx.ui("off")
+		sound=not sound
+		if sound and sfx!=null: sfx.ui("on")
+	elif p.y<56 and p.x>690:
+		rack_confirm=true
+		if sfx!=null: sfx.ui()
 	elif p.y<56 and p.x>395 and p.x<=485:
+		if sfx!=null: sfx.ui()
 		set_lang(I18N.LANGS[(I18N.LANGS.find(lang)+1)%I18N.LANGS.size()])
 	elif p.y<56 and p.x>485 and shots==0:
+		if sfx!=null: sfx.ui()
 		# Two players, Practice, then the four computer levels.
 		if is_online():
 			online.close()
@@ -438,6 +537,7 @@ func click(p:Vector2):
 	elif not running and not locked():
 		if Rect2(770,605,171,60).has_point(p): shoot()
 		elif Rect2(676,612,44,48).has_point(p) or Rect2(724,612,44,48).has_point(p):
+			if sfx!=null: sfx.ui("tick")
 			nudge_dir=-1.0 if p.x<722 else 1.0
 			nudge_hold=0.0
 			aim+=nudge_dir*.003
@@ -449,6 +549,7 @@ func click(p:Vector2):
 			if hand:
 				if engine.call(4,local.x,local.y)>0:
 					hand=false
+					if sfx!=null: sfx.play("place",-8.0)
 					if is_online(): online.placed_ball()
 					say([["aim_shoot",turn]])
 				else: say([["bad_place",-1]])
@@ -499,6 +600,7 @@ func draw_ball(i:int,p:Vector2):
 
 func _draw():
 	draw_rect(Rect2(0,0,1040,690),Color("#101e1e"))
+	if fx!=null: draw_set_transform(fx.shake_offset())
 	label(Vector2(58,38),"JUNIPER   /   BILLIARD CLUB",20,GOLD)
 	label(Vector2(400,37),T("lang"),15,GOLD,80)
 	label(Vector2(490,37),mode_text(),15,INK if shots==0 else MUTE,196)
@@ -510,6 +612,7 @@ func _draw():
 		if practice and i==1: continue
 		var x=100+i*505
 		label(Vector2(x,100),player(i),25,GOLD if turn==i else INK,150)
+		if turn==i and winner<0: draw_line(Vector2(x,109),Vector2(x+150,109),GOLD,2.5)   # whose turn it is
 		var group=T(["open","solids","stripes"][groups[i]])
 		label(Vector2(x+160,98),group,14,MUTE,68)
 		if groups[i]:
@@ -549,10 +652,26 @@ func _draw():
 		if length>12: draw_dashed_line(q+v*11,q+v*length,Color(1,1,1,.57),1.5,6,true)
 		draw_line(q-v*16,q-v*minf(102,20+power*85),Color("#d1ae79"),4,true)
 		draw_line(q-v*14,q-v*18,Color("#9bcbd4"),4,true)
+	if fx!=null:
+		var lunge=fx.cue_lunge()
+		if lunge>=0.0 and running:
+			var dir=Vector2.from_angle(fx.strike_aim)
+			var tip=16.0+(minf(102.0,20.0+fx.strike_power*85.0)-16.0)*lunge
+			var base=ORIGIN+pos(0) if lunge>0.02 else ORIGIN+pos(0)
+			draw_line(base-dir*(tip+170.0),base-dir*tip,Color("#d1ae79"),4,true)
+			draw_line(base-dir*(tip+2.0),base-dir*tip,Color("#9bcbd4"),4,true)
+		fx.draw(self,font)
 	label(Vector2(100,604),note,16,GOLD,650)
 	label(Vector2(100,642),T("power"),16,INK,80)
 	draw_line(Vector2(185,635),Vector2(398,635),Color("#40554d"),5)
-	draw_line(Vector2(185,635),Vector2(185+213*power,635),GOLD,5)
+	var cool=Color("#7fb88a")
+	var hot=Color("#d9634e")
+	for k in 24:   # the fill warms from green through gold to red as the shot gets harder
+		var a=k/24.0
+		var b=(k+1)/24.0
+		if a>=power: break
+		var shade=cool.lerp(GOLD,minf(1.0,a*2.0)) if a<0.5 else GOLD.lerp(hot,(a-0.5)*2.0)
+		draw_line(Vector2(185+213*a,635),Vector2(185+213*minf(b,power),635),shade,5)
 	draw_circle(Vector2(185+213*power,635),8,INK,true,-1,true)
 	label(Vector2(447,642),T("spin"),16,INK,65)
 	panel(Rect2(518,609,144,48),Color("#2c4a41"),7)   # cue-ball face: x = side spin, y = top (up) / back (down) spin
@@ -586,3 +705,4 @@ func _draw():
 			panel(Rect2(400,335,240,59),GOLD,8)
 			label(Vector2(400,373),T("back" if is_online() else "rematch"),22,Color("#182820"),240,true)
 	if online!=null: online.draw()
+	if fx!=null: fx.draw_top(self)

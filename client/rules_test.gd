@@ -25,7 +25,6 @@ func fresh(opening:bool,groups:Array=[0,0],turn:int=0)->Fixture:
 	t.turn=turn
 	return t
 func done(t:Fixture):
-	t.tone.free()
 	t.free()
 func edge_cases():
 	# Break: four rails with no pot is legal, three is not; no contact is a foul.
@@ -135,7 +134,6 @@ func _initialize():
 	t.rail=0
 	t.resolve_shot()
 	check(t.hand and t.turn==1,"No rail is foul")
-	t.tone.free()
 	t.free()
 	edge_cases()
 	print("Rule fixture failures: ",failures)

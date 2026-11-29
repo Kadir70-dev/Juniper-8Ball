@@ -314,6 +314,7 @@ func begin_match():
 	refresh()
 	net.status="playing"
 	t.say([[("your_turn" if t.turn==net.seat else "their_turn"),-1]])
+	if t.sfx!=null: t.sfx.play("joined",-8.0)
 	net.note("match started; local rack digest %s" % digest())
 
 # Reconnect: rebuild the table from the server's history and check the digest before acting.
@@ -369,11 +370,12 @@ func begin(res:Dictionary):
 	t.old_first=-1
 	t.hand=false
 	t.say([["moving",-1]])
-	if t.sound: t.tone.play()
+	t.shot_started(res["input"]["angle"],res["input"]["power"])
 
 # The engine came to rest after an accepted shot: take the server's ruling and compare tables.
 func finish():
 	var res=current
+	var turn_before=t.turn
 	t.running=false
 	if res["respot8"]: t.engine.call(5)
 	applied+=1
@@ -409,6 +411,7 @@ func finish():
 	else:
 		var keep=t.turn==res["seat"]
 		t.say([["continues" if keep else "to_shoot",t.turn]]+([["call8",-1]] if t.cleared() and t.turn==net.seat else []))
+	if ok: t.outcome_fx(res["foul"],t.turn!=turn_before)
 	t.queue_redraw()
 
 # Table.shoot() in online mode: send the shot instead of striking.
