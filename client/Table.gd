@@ -1,6 +1,9 @@
 extends Node2D
 const I18N = preload("res://i18n.gd")
 const SETTINGS = "user://settings.cfg"
+const REPLAY_EXPECTED = "a0b3c79b4ca4c813"  # digest for simulation version REPLAY_VERSION; update with every replay-affecting change
+const REPLAY_VERSION = 6
+const REPLAY_LOG = "user://replay.txt"
 const AIM_SIGMA = [0.0,0.006,0.005,0.0018,0.0]
 const POWER_SIGMA = [0.0,0.15,0.08,0.04,0.0]
 const ORIGIN = Vector2(120,150)
@@ -31,6 +34,7 @@ var note: String:
 var lang = "en"
 var level = 4
 var rng = RandomNumberGenerator.new()
+var replay_lines: Array = []
 var nudge_dir = 0.0
 var nudge_hold = 0.0
 var shots = 0
@@ -55,6 +59,28 @@ static func make_font() -> Font:
 		chain.append(extra)
 	base.fallbacks=chain
 	return base
+
+# Debug builds only: tap the title to run the fixed three-shot replay in the packaged native library.
+func run_replay() -> Array:
+	var version=int(engine.call(8))
+	var digest="%08x%08x"%[int(engine.call(9,0)),int(engine.call(9,1))]
+	var verdict="PASS" if digest==REPLAY_EXPECTED and version==REPLAY_VERSION else "FAIL"
+	var info="unknown"
+	if FileAccess.file_exists("res://build_info.txt"): info=FileAccess.get_file_as_string("res://build_info.txt").strip_edges().replace("\n"," ")
+	var lines=["REPLAY %s"%verdict,
+		"sim_version=%d (expected %d)"%[version,REPLAY_VERSION],
+		"digest=%s"%digest,
+		"expected=%s"%REPLAY_EXPECTED,
+		"cue=(%.12f,%.12f)"%[engine.call(10,0),engine.call(10,1)],
+		"ball8=(%.12f,%.12f)"%[engine.call(10,2),engine.call(10,3)],
+		"arch=%s os=%s model=%s"%[Engine.get_architecture_name(),OS.get_name(),OS.get_model_name()],
+		"build=%s"%info]
+	for line in lines: print(line)
+	var log=FileAccess.open(REPLAY_LOG,FileAccess.WRITE)
+	if log:
+		log.store_string("\n".join(lines)+"\n")
+		log.close()
+	return lines
 
 func T(key:String) -> String:
 	return I18N.text(lang,key)
@@ -328,7 +354,11 @@ func adjust(p:Vector2):
 	queue_redraw()
 
 func click(p:Vector2):
-	if help:
+	if not replay_lines.is_empty():
+		replay_lines=[]
+	elif OS.is_debug_build() and p.y<56 and p.x<395 and not running:
+		replay_lines=run_replay()
+	elif help:
 		help=false
 		set_lang(lang)
 	elif rack_confirm:
@@ -478,7 +508,12 @@ func _draw():
 		label(Vector2(676+k*48,643),"‹" if k==0 else "›",26,INK,44,true)
 	panel(Rect2(770,612,171,48),GOLD,7)
 	label(Vector2(770,643),T("shoot"),19,Color("#182820"),171,true)
-	if help or winner>=0 or rack_confirm:
+	if not replay_lines.is_empty():
+		panel(Rect2(0,0,1040,690),Color(0,0,0,.7),0)
+		panel(Rect2(120,140,800,400),Color("#1d3530"))
+		for j in replay_lines.size(): label(Vector2(150,190+j*38),replay_lines[j],22 if j==0 else 17,GOLD if j==0 else INK,740)
+		label(Vector2(150,510),"Tap to close",15,MUTE,740)
+	elif help or winner>=0 or rack_confirm:
 		panel(Rect2(0,0,1040,690),Color(0,0,0,.56),0)
 		panel(Rect2(290,209,460,230),Color("#1d3530"))
 		if help:

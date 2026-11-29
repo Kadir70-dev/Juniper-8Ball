@@ -3,6 +3,7 @@
 #include <array>
 #include <bit>
 #include <cmath>
+#include <cstring>
 #include <initializer_list>
 struct Ball {double x=0,y=0,vx=0,vy=0,spin=0; int pocket=-1; double slide=0;};  // slide: speed below which the ball rolls (0 = rolling)
 struct Pool {std::array<Ball,16> balls{}; int first=-1; unsigned rails=0; bool rail=false,moving=false;};
@@ -145,7 +146,23 @@ void pool_step(Pool* p){
  }
  p->moving=false;for(auto &b:p->balls)if(b.pocket<0&&(b.vx||b.vy))p->moving=true;
 }
-int pool_version(){return 6;}
+#define SIM_VERSION 6
+#define STR2(x) #x
+#define STR(x) STR2(x)
+__attribute__((used)) const char pool_sim_tag[]="JUNIPER_SIM_VERSION=" STR(SIM_VERSION);
+int pool_version(){return SIM_VERSION;}
+unsigned long long pool_replay_digest(double out[4]){
+ Pool* p=pool_create();unsigned long long h=1469598103934665603ull;
+ const double shots[3][3]={{0.0,1.0,0.0},{0.31,0.6,-0.5},{-0.7,0.8,1.0}};
+ for(auto &s:shots){
+  if(pool_read(p,2,0)>=0)pool_place(p,200,200);
+  pool_strike(p,s[0],s[1],s[2]);
+  for(int n=0;n<6000&&(n==0||pool_read(p,3,0));n++)pool_step(p);
+  for(int i=0;i<16;i++)for(int f=0;f<3;f++){double v=pool_read(p,f,i);unsigned long long bits;std::memcpy(&bits,&v,sizeof bits);h=(h^bits)*1099511628211ull;}
+ }
+ out[0]=pool_read(p,0,0);out[1]=pool_read(p,1,0);out[2]=pool_read(p,0,8);out[3]=pool_read(p,1,8);
+ pool_free(p);return h;
+}
 int pool_set_ball(Pool* p,int id,double x,double y,double vx,double vy){
  if(id<0||id>15||!std::isfinite(x+y+vx+vy))return 0;
  p->balls[id]={x,y,vx,vy,0,-1,0};p->first=-1;p->rails=0;p->rail=false;

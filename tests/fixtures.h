@@ -345,6 +345,8 @@ inline void replay_report() {
         }
     }
     if (trace) std::fclose(trace);
+    double lib_xy[4];
+    CHECK(pool_replay_digest(lib_xy) == h && lib_xy[0] == X(p, 0) && lib_xy[3] == Y(p, 8), "library replay digest differs from the test replay");
     std::printf("REPLAY sim_version=%d digest=%016llx cue=(%.17g,%.17g) ball8=(%.17g,%.17g)\n", pool_version(), h, X(p, 0), Y(p, 0), X(p, 8), Y(p, 8));
     pool_free(p);
 }

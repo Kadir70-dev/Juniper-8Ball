@@ -16,7 +16,7 @@ mkdir -p "$tmp/client/.godot" "$tmp/data"
 printf '%s\n' res://pool.gdextension > "$tmp/client/.godot/extension_list.cfg"
 flags=(-std=c++20 -O2 -Wall -Wextra -Werror -ffp-contract=off)
 "$compiler" "${flags[@]}" physics/pool.cpp tests/physics.cpp -o "$tmp/physics_test"
-"$tmp/physics_test"
+"$tmp/physics_test" | tee "$tmp/native.log"
 "$compiler" "${flags[@]}" -shared -fPIC physics/pool.cpp physics/adapter.cpp -o "$tmp/client/bin/libpool.so"
 export XDG_DATA_HOME="$tmp/data"
 run_scene() {
@@ -31,3 +31,11 @@ run_scene rules_test.gd 'Rule fixture failures: 0'
 run_scene i18n_test.gd 'I18N fixture failures: 0'
 run_scene cpu_test.gd 'CPU level fixture failures: 0'
 run_scene match_test.gd 'Rack completed from break'
+run_scene replay_test.gd 'Replay digest '
+native=$(grep -o 'digest=[0-9a-f]*' "$tmp/native.log" | head -1 | cut -d= -f2)
+godot_digest=$(grep -o 'Replay digest [0-9a-f]*' "$tmp/log" | awk '{print $3}')
+if [[ -z $native || $native != "$godot_digest" ]]; then
+  echo "Replay digest through the extension ($godot_digest) differs from the native test ($native)" >&2
+  exit 1
+fi
+echo "Extension replay digest matches native: $native"
