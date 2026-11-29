@@ -144,5 +144,12 @@ Why Expert fell from 80 to 50: the noise-free computer hit every corner shot at 
 
 Debug replay runner (debug builds only): tapping the title "JUNIPER / BILLIARD CLUB" runs the fixed three-shot replay inside the packaged native library through the extension, shows PASS or FAIL with simulation version, digest, expected digest, final cue and 8-ball coordinates, architecture, OS, device model and build info (commit), logs it (adb logcat tag godot) and writes it to user://replay.txt. The library now exports a readable tag: `strings libpool.so | grep JUNIPER_SIM_VERSION` prints JUNIPER_SIM_VERSION=6. check-offline.sh also runs the replay through the extension and requires its digest to equal the native test's (a0b3c79b4ca4c813 at version 6). The expected digest and version are constants in client/Table.gd (REPLAY_EXPECTED, REPLAY_VERSION) and must be updated with every replay-affecting change.
 
+## Gate 1 slice D — corner mouth calibration and a stronger replay (2026-11-29, simulation version 7)
+Branch feature/gate-1-spin-calibration, based on tag phone-test-1 (9536c6f). The phone-test APK stays at phone-test-1 (version 6).
+- Corner jaw tips moved from 22 to 28 px (chord about 2 ball diameters, as measured against the Expert potting loss recorded above). Side tips unchanged.
+- The shared replay (pool_replay_digest_trace, used by the native test, the CI trace and the debug runner on the phone) now has seven steps: the three break shots plus four jaw and pocket scenarios (rail-hugging into a corner, clipping a side-pocket tip, a shallow corner shot, a straight side-pocket drop). The old three-shot replay could not see corner geometry: it gave the same digest with tips at 22 and 28 px. The new one gives 46a8b498ca9ead9e at 22 and d93b26b0ce79420a at 28.
+- Version 7 digest: d93b26b0ce79420a (x86-64 local at -O0, -O2, -O3 -march=native and with sanitizers). Constants updated in client/Table.gd (REPLAY_EXPECTED, REPLAY_VERSION).
+- `bash scripts/check-offline.sh`: native fixtures pass, rules 0 failures, localization 0 failures, CPU levels potted 11, 41, 64 and 80 of 80 (ordering restored; thresholds unchanged), rack completed in 22 shots (Player 2 wins), extension replay matches the native digest.
+
 ## Claude workflow handoff
 Verified `scripts/check-offline.sh` on Linux x86-64 with Godot 4.7.2: native tests, rules fixtures and a full rack pass; simulation version 5; x86-64 and ARM64 CI replays identical.

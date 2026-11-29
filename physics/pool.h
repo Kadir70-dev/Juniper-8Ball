@@ -19,6 +19,9 @@ int pool_version(void);
 // Fixed three-shot replay shared by the native tests and the debug replay runner on devices. Returns an FNV-1a
 // digest over x, y and pocket of all balls after each shot; out receives the final cue and 8-ball x, y.
 unsigned long long pool_replay_digest(double out[4]);
+// Same replay, calling tick(pool, shot, tick_index, user) after every simulation tick (used for cross-architecture traces).
+typedef void (*PoolTick)(const Pool*,int shot,int tick,void* user);
+unsigned long long pool_replay_digest_trace(double out[4],PoolTick tick,void* user);
 // Readable in a stripped library: strings libpool.so | grep JUNIPER_SIM_VERSION
 extern const char pool_sim_tag[];
 // Fields 0/1 x/y, 2 pocket (-1 on cloth), 3 moving, 4 first contact,

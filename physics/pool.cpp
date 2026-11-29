@@ -51,7 +51,7 @@ int pool_strike(Pool* p,double a,double power,double spin){
 // Cushions end in rounded jaw tips (radius KR, centre recessed KR behind the cushion line so a ball hugging the rail
 // brushes the tip tangentially). A ball drops when its centre crosses the mouth line between the tips: the straight
 // line between them for corners, the cushion line for side pockets.
-constexpr double KR=4,KE=.7,KC=22,KS=30.7;
+constexpr double KR=4,KE=.7,KC=28,KS=30.7;
 constexpr double tips[12][2]={{KC,-KR},{-KR,KC},{W-KC,-KR},{W+KR,KC},{W-KC,H+KR},{W+KR,H-KC},{KC,H+KR},{-KR,H-KC},
  {W/2-KS,-KR},{W/2+KS,-KR},{W/2-KS,H+KR},{W/2+KS,H+KR}};
 static bool on_long_cushion(double x){return (x>=KC&&x<=W/2-KS)||(x>=W/2+KS&&x<=W-KC);}
@@ -146,23 +146,29 @@ void pool_step(Pool* p){
  }
  p->moving=false;for(auto &b:p->balls)if(b.pocket<0&&(b.vx||b.vy))p->moving=true;
 }
-#define SIM_VERSION 6
+#define SIM_VERSION 7
 #define STR2(x) #x
 #define STR(x) STR2(x)
 __attribute__((used)) const char pool_sim_tag[]="JUNIPER_SIM_VERSION=" STR(SIM_VERSION);
 int pool_version(){return SIM_VERSION;}
-unsigned long long pool_replay_digest(double out[4]){
+unsigned long long pool_replay_digest_trace(double out[4],PoolTick tick,void* user){
  Pool* p=pool_create();unsigned long long h=1469598103934665603ull;
+ // Three break-style shots, then four jaw and pocket scenarios: rail-hugging into a corner, a clip of a side-pocket tip,
+ // a shallow corner shot and a straight side-pocket drop.
  const double shots[3][3]={{0.0,1.0,0.0},{0.31,0.6,-0.5},{-0.7,0.8,1.0}};
- for(auto &s:shots){
-  if(pool_read(p,2,0)>=0)pool_place(p,200,200);
-  pool_strike(p,s[0],s[1],s[2]);
-  for(int n=0;n<6000&&(n==0||pool_read(p,3,0));n++)pool_step(p);
+ const double setups[4][6]={{2,150,10,-450,0,0},{3,424,150,0,-600,0},{4,700,40,450,-120,0},{5,400,300,30,600,0}};
+ for(int shot=0;shot<7;shot++){
+  if(shot<3){
+   if(pool_read(p,2,0)>=0)pool_place(p,200,200);
+   pool_strike(p,shots[shot][0],shots[shot][1],shots[shot][2]);
+  }else{auto &s=setups[shot-3];pool_set_ball(p,int(s[0]),s[1],s[2],s[3],s[4]);}
+  for(int n=0;n<6000&&(n==0||pool_read(p,3,0));n++){pool_step(p);if(tick)tick(p,shot,n,user);}
   for(int i=0;i<16;i++)for(int f=0;f<3;f++){double v=pool_read(p,f,i);unsigned long long bits;std::memcpy(&bits,&v,sizeof bits);h=(h^bits)*1099511628211ull;}
  }
  out[0]=pool_read(p,0,0);out[1]=pool_read(p,1,0);out[2]=pool_read(p,0,8);out[3]=pool_read(p,1,8);
  pool_free(p);return h;
 }
+unsigned long long pool_replay_digest(double out[4]){return pool_replay_digest_trace(out,nullptr,nullptr);}
 int pool_set_ball(Pool* p,int id,double x,double y,double vx,double vy){
  if(id<0||id>15||!std::isfinite(x+y+vx+vy))return 0;
  p->balls[id]={x,y,vx,vy,0,-1,0};p->first=-1;p->rails=0;p->rail=false;
