@@ -47,14 +47,16 @@ static bool clear(Pool* p,int id,double x,double y){
  return true;
 }
 int pool_place(Pool* p,double x,double y){if(p->moving||!clear(p,0,x,y))return 0;p->balls[0]={x,y};return 1;}
-int pool_respot_eight(Pool* p){for(int x=560;x<780;x++)if(clear(p,8,x,200)){p->balls[8]={double(x),200};return 1;}
+static int respot(Pool* p,int id){for(int x=560;x<780;x++)if(clear(p,id,x,200)){p->balls[id]={double(x),200};return 1;}
  for(int y=20;y<390;y+=21){
   for(int x=20;x<790;x+=21){
-   if(clear(p,8,x,y)){p->balls[8]={double(x),double(y)};return 1;}
+   if(clear(p,id,x,y)){p->balls[id]={double(x),double(y)};return 1;}
   }
  }
  return 0;
 }
+int pool_respot_eight(Pool* p){return respot(p,8);}
+int pool_respot_nine(Pool* p){return respot(p,9);}
 // vert in [-1,1]: -1 full draw, 0 stun (centre hit, no spin), +1 full follow. The tip offset at |vert|=1 is half a ball radius,
 // which gives a spin velocity of 5/2*0.5 = 1.25 times the cue ball speed.
 constexpr double VERT_SPIN=1.25;

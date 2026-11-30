@@ -15,6 +15,7 @@ int pool_strike_ex(Pool*,double angle,double power,double spin,double vert);
 // own friction constants so tuning them retunes the computer too.
 double pool_shot_power(double cue_to_ghost,double object_to_pocket,double alignment);
 int pool_place(Pool*,double x,double y);
+int pool_respot_nine(Pool*);
 int pool_respot_eight(Pool*);
 double pool_read(const Pool*,int field,int index);
 // Replay/test hooks. pool_set_ball puts a ball on the cloth with velocity (no side spin);

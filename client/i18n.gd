@@ -4,6 +4,8 @@ const LANGS = ["en","hi","ur","bn","ar"]
 const RTL = ["ur","ar"]
 const S = {
 "en": {
+"target_shot":"Target shot","target_rules":"Stop the object ball inside a ring. The centre scores three.",
+"club": "Club", "eight": "8-ball", "nine": "9-ball", "sprint": "60-second sprint", "cup": "CPU cup", "guide_on": "Aim guide on", "guide_off": "Aim guide off", "felt": "Table cloth", "cue": "Cue", "mission": "Daily pots %d/5   ·   %d XP", "best": "Sprint best: %d   ·   Third cue at 25 XP", "nine_rules": "Hit the lowest ball first. A legal 9 wins. A foul respots the 9.", "next_round": "Next round", "champion": "Cup champion", "sprint_result": "Score: %d",
 "practice":"Practice","practice_clear":"Table cleared. New rack.","practice_ready":"Practice: take your next shot.","lang":"English","two":"Two players","vs":"Vs computer","lv1":"Easy","lv2":"Medium","lv3":"Hard","lv4":"Expert",
 "new_rack":"New rack","sound_on":"Sound on","sound_off":"Sound off","rules":"Rules","player":"Player %d","computer":"Computer",
 "open":"Open table","solids":"Solids","stripes":"Stripes","power":"Power","spin":"Spin","shoot":"Shoot   »",
@@ -35,6 +37,8 @@ const S = {
 "net_rejected":"The server did not accept that shot.",
 "you":"you"},
 "hi": {
+"target_shot":"लक्ष्य शॉट","target_rules":"गेंद को घेरे में रोकें। बीच में तीन अंक मिलते हैं।",
+"club": "क्लब", "eight": "8-बॉल", "nine": "9-बॉल", "sprint": "60 सेकंड", "cup": "कंप्यूटर कप", "guide_on": "निशाना चालू", "guide_off": "निशाना बंद", "felt": "मेज़", "cue": "क्यू", "mission": "आज के पॉट %d/5   ·   %d XP", "best": "सर्वश्रेष्ठ %d   ·   तीसरी क्यू 25 XP पर", "nine_rules": "सबसे छोटी गेंद पहले मारें। सही शॉट से 9 डालने पर जीत।", "next_round": "अगला दौर", "champion": "कप विजेता", "sprint_result": "स्कोर: %d",
 "practice":"अभ्यास","practice_clear":"मेज़ साफ़ हो गई। नई बाज़ी।","practice_ready":"अभ्यास: अगला शॉट मारें।","lang":"हिन्दी","two":"दो खिलाड़ी","vs":"कंप्यूटर के साथ","lv1":"आसान","lv2":"मध्यम","lv3":"कठिन","lv4":"विशेषज्ञ",
 "new_rack":"नई बाज़ी","sound_on":"आवाज़ चालू","sound_off":"आवाज़ बंद","rules":"नियम","player":"खिलाड़ी %d","computer":"कंप्यूटर",
 "open":"खुली मेज़","solids":"ठोस","stripes":"धारीदार","power":"ताकत","spin":"स्पिन","shoot":"शॉट मारें   »",
@@ -66,6 +70,8 @@ const S = {
 "net_rejected":"सर्वर ने वह शॉट स्वीकार नहीं किया।",
 "you":"आप"},
 "ur": {
+"target_shot":"ہدف شاٹ","target_rules":"گیند کو دائرے میں روکیں۔ مرکز میں تین پوائنٹ۔",
+"club": "کلب", "eight": "8 بال", "nine": "9 بال", "sprint": "60 سیکنڈ", "cup": "کمپیوٹر کپ", "guide_on": "نشانہ ظاہر", "guide_off": "نشانہ بند", "felt": "میز", "cue": "کیو", "mission": "آج کے پوٹ %d/5   ·   %d XP", "best": "بہترین %d   ·   تیسری کیو 25 XP پر", "nine_rules": "سب سے چھوٹی گیند پہلے ماریں۔ درست شاٹ پر 9 ڈال کر جیتیں۔", "next_round": "اگلا دور", "champion": "کپ فاتح", "sprint_result": "اسکور: %d",
 "practice":"مشق","practice_clear":"میز صاف ہو گئی۔ نئی بازی۔","practice_ready":"مشق: اگلا شاٹ لگائیں۔","lang":"اردو","two":"دو کھلاڑی","vs":"کمپیوٹر کے خلاف","lv1":"آسان","lv2":"درمیانہ","lv3":"مشکل","lv4":"ماہر",
 "new_rack":"نئی بازی","sound_on":"آواز چالو","sound_off":"آواز بند","rules":"اصول","player":"کھلاڑی %d","computer":"کمپیوٹر",
 "open":"کھلی میز","solids":"ٹھوس","stripes":"دھاری دار","power":"طاقت","spin":"اسپن","shoot":"شاٹ لگائیں   «",
@@ -97,6 +103,8 @@ const S = {
 "net_rejected":"سرور نے وہ شاٹ قبول نہیں کیا۔",
 "you":"آپ"},
 "bn": {
+"target_shot":"লক্ষ্য শট","target_rules":"বলটি বৃত্তে থামান। কেন্দ্রে তিন পয়েন্ট।",
+"club": "ক্লাব", "eight": "৮ বল", "nine": "৯ বল", "sprint": "৬০ সেকেন্ড", "cup": "কম্পিউটার কাপ", "guide_on": "নিশানা চালু", "guide_off": "নিশানা বন্ধ", "felt": "টেবিল", "cue": "কিউ", "mission": "আজকের পট %d/5   ·   %d XP", "best": "সেরা %d   ·   তৃতীয় কিউ 25 XP এ", "nine_rules": "প্রথমে সর্বনিম্ন বল মারুন। বৈধ শটে ৯ পকেটে গেলে জয়।", "next_round": "পরের রাউন্ড", "champion": "কাপ বিজয়ী", "sprint_result": "স্কোর: %d",
 "practice":"অনুশীলন","practice_clear":"টেবিল পরিষ্কার। নতুন র‍্যাক।","practice_ready":"অনুশীলন: পরের শট নিন।","lang":"বাংলা","two":"দুইজন খেলোয়াড়","vs":"কম্পিউটারের বিপক্ষে","lv1":"সহজ","lv2":"মাঝারি","lv3":"কঠিন","lv4":"বিশেষজ্ঞ",
 "new_rack":"নতুন র‍্যাক","sound_on":"শব্দ চালু","sound_off":"শব্দ বন্ধ","rules":"নিয়ম","player":"খেলোয়াড় %d","computer":"কম্পিউটার",
 "open":"খোলা টেবিল","solids":"সলিড","stripes":"স্ট্রাইপ","power":"শক্তি","spin":"স্পিন","shoot":"শট নিন   »",
@@ -128,6 +136,8 @@ const S = {
 "net_rejected":"সার্ভার ওই শটটি গ্রহণ করেনি।",
 "you":"আপনি"},
 "ar": {
+"target_shot":"ضربة الهدف","target_rules":"أوقف الكرة داخل الحلقة. المركز يساوي ثلاث نقاط.",
+"club": "النادي", "eight": "٨ كرات", "nine": "٩ كرات", "sprint": "سباق الدقيقة", "cup": "كأس الحاسوب", "guide_on": "دليل التصويب مفعّل", "guide_off": "دليل التصويب معطّل", "felt": "قماش الطاولة", "cue": "العصا", "mission": "كرات اليوم %d/5   ·   %d XP", "best": "أفضل نتيجة %d   ·   العصا الثالثة عند 25 XP", "nine_rules": "اضرب أقل كرة رقماً أولاً. إدخال التسعة بضربة قانونية يفوز.", "next_round": "الجولة التالية", "champion": "بطل الكأس", "sprint_result": "النتيجة: %d",
 "practice":"تدريب","practice_clear":"تم تفريغ الطاولة. جولة جديدة.","practice_ready":"تدريب: نفّذ ضربتك التالية.","lang":"العربية","two":"لاعبان","vs":"ضد الحاسوب","lv1":"سهل","lv2":"متوسط","lv3":"صعب","lv4":"خبير",
 "new_rack":"جولة جديدة","sound_on":"الصوت يعمل","sound_off":"الصوت متوقف","rules":"القواعد","player":"اللاعب %d","computer":"الحاسوب",
 "open":"الطاولة مفتوحة","solids":"الملونة","stripes":"المخططة","power":"القوة","spin":"الدوران","shoot":"اضرب   «",

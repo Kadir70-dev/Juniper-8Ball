@@ -60,6 +60,7 @@ var help = false
 var old_first = -1
 var rack_confirm = false
 var font: Font = ThemeDB.fallback_font
+var club = null
 var online = null   # online play (online_ui.gd); null until the scene is ready
 
 static func make_font() -> Font:
@@ -138,6 +139,7 @@ func _ready():
 	else:
 		lang=I18N.from_locale(OS.get_locale_language())
 		help=true
+	club=preload("res://club.gd").new(self)
 	rng.randomize()
 	sfx=SFX.new()
 	add_child(sfx)
@@ -178,6 +180,7 @@ func cleared() -> bool:
 
 func reset_game():
 	engine.call(0)
+	if club!=null: club.rack()
 	turn=0
 	groups=[0,0]
 	opening=true
@@ -196,6 +199,7 @@ func reset_game():
 
 func shoot():
 	if running or winner>=0 or hand or help or (is_online() and online.locked()): return
+	if club!=null: club.before_shot()
 	on_black=cleared()
 	if on_black and called<0:
 		say([["call_pocket",-1]])
@@ -300,7 +304,17 @@ func resolve_shot():
 	var made=false
 	for i in pots:
 		if i!=0: made=true
+	if club!=null and club.variant=="target_shot":
+		club.target_result()
+		return
+	if club!=null and club.variant=="nine":
+		club.resolve_nine(first,made,scratch)
+		return
+	if club!=null and club.variant=="sprint":
+		club.sprint_shot(scratch)
+		return
 	if practice:
+		if club!=null and not scratch: club.progress(pots.size())
 		resolve_practice(scratch)
 		return
 	var bad_break=opening and not made and read(6)<4
@@ -308,6 +322,7 @@ func resolve_shot():
 	if not opening and first>0:
 		wrong=(first!=8 if on_black else (first==8 or (groups[turn]!=0 and kind(first)!=groups[turn])))
 	var foul=scratch or wrong or bad_break or (not made and read(5)==0)
+	if club!=null and not foul: club.progress(pots.size())
 	if 8 in pots and not opening:
 		winner=turn if on_black and not foul and called==int(read(2,8)) else 1-turn
 		say([["wins_rack",winner]])
@@ -372,6 +387,7 @@ func _process(delta):
 		if fx.active(): queue_redraw()
 
 func _physics_process(delta):
+	if club!=null: club.tick(delta)
 	if dragging=="nudge" and not running:
 		nudge_hold+=delta
 		if nudge_hold>.3:
@@ -390,7 +406,7 @@ func _physics_process(delta):
 			if is_online(): online.finish()
 			else: resolve_shot()
 		queue_redraw()
-	elif cpu and turn==1 and winner<0 and not help and not rack_confirm:
+	elif cpu and turn==1 and winner<0 and not help and not rack_confirm and not club.menu:
 		cpu_delay-=delta
 		if cpu_delay<=0: auto_shot()
 
@@ -422,7 +438,9 @@ func choose_shot():
 	var black=cleared()
 	var options=[]
 	for i in range(1,16):
-		if read(2,i)>=0 or ((i==8)!=black) or (not black and groups[turn]!=0 and groups[turn]!=kind(i)): continue
+		if club!=null and club.variant=="nine":
+			if i!=club.target or read(2,i)>=0: continue
+		elif read(2,i)>=0 or ((i==8)!=black) or (not black and groups[turn]!=0 and groups[turn]!=kind(i)): continue
 		var ball=pos(i)
 		for h in 6:
 			var direction=ball.direction_to(HOLES[h])
@@ -455,6 +473,9 @@ func auto_shot():
 	shoot()
 
 func _unhandled_input(event):
+	if club!=null and club.menu and event is InputEventKey:
+		if event.keycode==KEY_ESCAPE: club.menu=false; queue_redraw()
+		return
 	if event is InputEventKey and event.pressed and not event.echo:
 		if event.keycode==KEY_ESCAPE:
 			help=false
@@ -485,6 +506,7 @@ func adjust(p:Vector2):
 	queue_redraw()
 
 func click(p:Vector2):
+	if club!=null and club.clicked(p): return
 	if fx!=null and not running: fx.ring(p,Color(1,1,1,.4),3,24,0.28,2.0)
 	if not replay_lines.is_empty():
 		replay_lines=[]
@@ -513,7 +535,7 @@ func click(p:Vector2):
 	elif p.y<56 and p.x>395 and p.x<=485:
 		if sfx!=null: sfx.ui()
 		set_lang(I18N.LANGS[(I18N.LANGS.find(lang)+1)%I18N.LANGS.size()])
-	elif p.y<56 and p.x>485 and shots==0:
+	elif p.y<56 and p.x>485 and shots==0 and club.variant not in ["cup","sprint","target_shot"]:
 		if sfx!=null: sfx.ui()
 		# Two players, Practice, then the four computer levels.
 		if is_online():
@@ -523,17 +545,26 @@ func click(p:Vector2):
 			if level<4: level+=1
 			else:
 				cpu=false
+				club.variant="eight"
+				reset_game()
 				online.open()
 		elif practice:
 			practice=false
 			cpu=true
 			level=1
-		else: practice=true
+		else:
+			practice=true
+			if club.variant=="nine":
+				practice=false
+				cpu=true
+				level=1
 		set_lang(lang)
 	elif winner>=0:
 		if Rect2(400,335,240,65).has_point(p):
 			if is_online(): online.leave()
-			else: reset_game()
+			else:
+				if club.variant=="cup": club.round_index=(club.round_index+1)%3 if winner==0 else 0
+				reset_game()
 	elif not running and not locked():
 		if Rect2(770,605,171,60).has_point(p): shoot()
 		elif Rect2(676,612,44,48).has_point(p) or Rect2(724,612,44,48).has_point(p):
@@ -608,13 +639,22 @@ func _draw():
 	label(Vector2(810,37),T("sound_on" if sound else "sound_off"),15,INK,92)
 	label(Vector2(910,37),T("rules"),15,INK,75)
 	draw_line(Vector2(55,56),Vector2(985,56),Color("#42554d"))
+	if club!=null and not is_online():
+		var title=T("club")
+		match club.variant:
+			"nine": title=T("nine")+" · "+str(club.target)
+			"target_shot": title=T("target_shot")
+			"cup": title=T("cup")+"  %d / 3"%(club.round_index+1)
+			"sprint": title="%ds  ·  %d"%[ceili(club.remaining),club.score]
+		panel(Rect2(385,61,193,48),Color("#294237"),7)
+		label(Vector2(390,92),title,16,GOLD,183,true)
 	for i in 2:
 		if practice and i==1: continue
 		var x=100+i*505
 		label(Vector2(x,100),player(i),25,GOLD if turn==i else INK,150)
 		if turn==i and winner<0: draw_line(Vector2(x,109),Vector2(x+150,109),GOLD,2.5)   # whose turn it is
 		var group=T(["open","solids","stripes"][groups[i]])
-		label(Vector2(x+160,98),group,14,MUTE,68)
+		if club==null or club.variant not in ["nine","sprint","target_shot"]: label(Vector2(x+160,98),group,14,MUTE,68)
 		if groups[i]:
 			var start=1 if groups[i]==1 else 9
 			for j in 7:
@@ -623,8 +663,12 @@ func _draw():
 	panel(Rect2(88,118,864,464),Color("#825738"),25)
 	panel(Rect2(93,123,854,454),Color("#513527"),21)
 	panel(Rect2(102,132,836,436),Color("#246351"),15)
-	draw_rect(Rect2(ORIGIN,Vector2(800,400)),Color("#237963"))
+	draw_rect(Rect2(ORIGIN,Vector2(800,400)),Color(club.FELTS[club.felt]) if club!=null else Color("#237963"))
 	draw_line(ORIGIN+Vector2(200,0),ORIGIN+Vector2(200,400),Color(1,1,1,.08),1)
+	if club!=null and club.variant=="target_shot" and not is_online():
+		for radius in [50,32,16]:
+			draw_circle(ORIGIN+club.target_point,radius,Color(1,.85,.4,.16),true,-1,true)
+			draw_arc(ORIGIN+club.target_point,radius,0,TAU,64,GOLD,1,true)
 	for h in 6:
 		var p=ORIGIN+HOLES[h]
 		draw_circle(p,18,Color("#a27b4e"),true,-1,true)
@@ -649,8 +693,8 @@ func _draw():
 			if absf(v[axis])>.001:
 				var edge=(800 if axis==0 else 400) if v[axis]>0 else 0
 				length=minf(length,(edge-pos(0)[axis])/v[axis])
-		if length>12: draw_dashed_line(q+v*11,q+v*length,Color(1,1,1,.57),1.5,6,true)
-		draw_line(q-v*16,q-v*minf(102,20+power*85),Color("#d1ae79"),4,true)
+		if length>12 and (club==null or club.guide or is_online()): draw_dashed_line(q+v*11,q+v*length,Color(1,1,1,.57),1.5,6,true)
+		draw_line(q-v*16,q-v*minf(102,20+power*85),Color(club.CUES[club.cue]) if club!=null else Color("#d1ae79"),4,true)
 		draw_line(q-v*14,q-v*18,Color("#9bcbd4"),4,true)
 	if fx!=null:
 		var lunge=fx.cue_lunge()
@@ -658,7 +702,7 @@ func _draw():
 			var dir=Vector2.from_angle(fx.strike_aim)
 			var tip=16.0+(minf(102.0,20.0+fx.strike_power*85.0)-16.0)*lunge
 			var base=ORIGIN+pos(0) if lunge>0.02 else ORIGIN+pos(0)
-			draw_line(base-dir*(tip+170.0),base-dir*tip,Color("#d1ae79"),4,true)
+			draw_line(base-dir*(tip+170.0),base-dir*tip,Color(club.CUES[club.cue]) if club!=null else Color("#d1ae79"),4,true)
 			draw_line(base-dir*(tip+2.0),base-dir*tip,Color("#9bcbd4"),4,true)
 		fx.draw(self,font)
 	label(Vector2(100,604),note,16,GOLD,650)
@@ -683,7 +727,9 @@ func _draw():
 		label(Vector2(676+k*48,643),"‹" if k==0 else "›",26,INK,44,true)
 	panel(Rect2(770,612,171,48),GOLD,7)
 	label(Vector2(770,643),T("shoot"),19,Color("#182820"),171,true)
-	if not replay_lines.is_empty():
+	if club!=null and club.menu:
+		club.draw_menu()
+	elif not replay_lines.is_empty():
 		panel(Rect2(0,0,1040,690),Color(0,0,0,.7),0)
 		panel(Rect2(120,140,800,400),Color("#1d3530"))
 		for j in replay_lines.size(): label(Vector2(150,190+j*38),replay_lines[j],22 if j==0 else 17,GOLD if j==0 else INK,740)
@@ -693,7 +739,10 @@ func _draw():
 		panel(Rect2(290,209,460,230),Color("#1d3530"))
 		if help:
 			label(Vector2(318,253),T("help_title"),25,GOLD,404)
-			for j in 6: label(Vector2(318,284+j*24),T("h%d"%(j+1)),14,INK,404)
+			if club!=null and club.variant in ["nine","target_shot"]:
+				label(Vector2(318,304),T("nine_rules" if club.variant=="nine" else "target_rules"),16,INK,404)
+			else:
+				for j in 6: label(Vector2(318,284+j*24),T("h%d"%(j+1)),14,INK,404)
 		elif rack_confirm:
 			label(Vector2(322,280),T("confirm_title"),26,INK,396)
 			label(Vector2(322,323),T("confirm_body"),17,MUTE,396)
@@ -701,8 +750,11 @@ func _draw():
 			label(Vector2(520,386),T("new_rack"),18,GOLD,165,true)
 		else:
 			label(Vector2(290,265),T("done"),16,GOLD,460,true)
-			label(Vector2(290,314),T("wins")%player(winner),32,INK,460,true)
+			var result=T("wins")%player(winner)
+			if club!=null and club.variant in ["sprint","target_shot"]: result=T("sprint_result")%club.score
+			if club!=null and club.variant=="cup" and winner==0 and club.round_index==2: result=T("champion")
+			label(Vector2(290,314),result,32,INK,460,true)
 			panel(Rect2(400,335,240,59),GOLD,8)
-			label(Vector2(400,373),T("back" if is_online() else "rematch"),22,Color("#182820"),240,true)
+			label(Vector2(400,373),T("back" if is_online() else ("next_round" if club!=null and club.variant=="cup" and winner==0 and club.round_index<2 else "rematch")),22,Color("#182820"),240,true)
 	if online!=null: online.draw()
 	if fx!=null: fx.draw_top(self)
