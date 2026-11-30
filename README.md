@@ -21,3 +21,8 @@ CMake targets are also provided. The tested route uses g++ directly. See docs fo
 
 ## Continue development with Claude Code
 Open the repository in Claude Code and enter `/ship-game`. The [development workflow](docs/development-workflow.md) covers offline play, mobile, online 1v1 and release preparation. To verify the offline baseline on Linux, run `bash scripts/check-offline.sh`.
+
+## Club modes
+Open **Club** between the two player labels. Pick a mode before the first shot of a fresh rack. 9-ball supports two players or a CPU opponent (use the top mode selector). Hit the lowest numbered ball first; a legal combination onto the 9 wins, and a foul on the 9 respots it. Sprint gives you 60 seconds from your first shot. Target Shot gives you one shot to stop the object ball inside a scoring ring. In CPU Cup, beat three increasingly difficult opponents on successive racks.
+
+The Club also lets you hide the offline aim guide and change the cloth or cue. Legal offline pots earn local XP. Five pots in a day give a one-time ten XP bonus; the third cue unlocks at 25 XP. Sprint best, daily progress and cosmetics persist on this installation. Online private rooms use the existing 8-ball rules.

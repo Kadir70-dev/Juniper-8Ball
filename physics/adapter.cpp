@@ -24,6 +24,7 @@ void invoke(void*,const GDExtensionConstVariantPtr* args,GDExtensionInt count,GD
  case 8:replay=pool_replay_digest(replay_xy);result=pool_version();break;
  case 9:result=double((v[1]==0?replay>>32:replay)&0xffffffffull);break;
  case 10:result=replay_xy[int(v[1])&3];break;
+ case 12:result=pool_respot_nine(game);break;
  case 11:result=pool_shot_power(v[1],v[2],v[3]);break;}
  err->error=GDEXTENSION_CALL_OK;from_type()(GDEXTENSION_VARIANT_TYPE_FLOAT)(out,&result);
 }
