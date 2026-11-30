@@ -110,6 +110,7 @@ func send_shot(seq:int,shot:Dictionary):
 func handle(m:Dictionary):
 	match m.get("t",""):
 		"joined":
+			room=m["room"]
 			token=m["token"]
 			seat=m["seat"]
 			players=m["players"]

@@ -14,6 +14,7 @@ import (
 	"log"
 	"net"
 	"net/http"
+	"strings"
 	"sync"
 	"time"
 
@@ -25,14 +26,15 @@ import (
 )
 
 type Server struct {
-	mu    sync.Mutex
-	ln    net.Listener // JSON lines over TCP (the headless regression transport); nil when disabled
-	web   *http.Server // protobuf over binary WebSocket
-	webLn net.Listener
-	rooms map[string]*Room
-	Log   *log.Logger
-	trace io.Writer
-	tmu   sync.Mutex
+	mu      sync.Mutex
+	ln      net.Listener // JSON lines over TCP (the headless regression transport); nil when disabled
+	web     *http.Server // protobuf over binary WebSocket
+	webLn   net.Listener
+	waiting *Room // sole unmatched public seat; guarded by mu
+	rooms   map[string]*Room
+	Log     *log.Logger
+	trace   io.Writer
+	tmu     sync.Mutex
 	// WebSocket liveness: the server pings every PingEvery and drops a connection that has been silent for IdleTimeout, so a
 	// phone that slept or lost Wi-Fi is noticed (its opponent is told, its seat stays reserved for a rejoin).
 	PingEvery   time.Duration
@@ -397,14 +399,28 @@ func (s *Server) join(k *conn, m proto.Msg) (*Room, int) {
 		k.send(errMsg(proto.CodeBadMsg, "room and name are required", 0))
 		return nil, -1
 	}
+	// Reserve public rooms for the matcher. Rejoin uses its normal seat token.
+	if strings.HasPrefix(m.Room, "Q-") {
+		k.send(errMsg(proto.CodeBadMsg, "use Play Now to join a public table", 0))
+		return nil, -1
+	}
 	s.mu.Lock()
 	r := s.rooms[m.Room]
-	if r == nil {
+	if m.Room == "@quick" {
+		r = s.waiting
+		if r == nil {
+			r = &Room{srv: s, code: "Q-" + token()[:10], match: game.NewMatch()}
+			s.rooms[r.code] = r
+			s.waiting = r
+		} else {
+			s.waiting = nil
+		}
+	} else if r == nil {
 		r = &Room{srv: s, code: m.Room, match: game.NewMatch()}
 		s.rooms[m.Room] = r
 	}
-	s.mu.Unlock()
 	r.mu.Lock()
+	s.mu.Unlock()
 	defer r.mu.Unlock()
 	n := 0
 	for n < 2 && r.seats[n] != nil {
@@ -427,12 +443,13 @@ func (s *Server) join(k *conn, m proto.Msg) (*Room, int) {
 func (s *Server) rejoin(k *conn, m proto.Msg) (*Room, int) {
 	s.mu.Lock()
 	r := s.rooms[m.Room]
-	s.mu.Unlock()
 	if r == nil {
+		s.mu.Unlock()
 		k.send(errMsg(proto.CodeNoRoom, "no such room", 0))
 		return nil, -1
 	}
 	r.mu.Lock()
+	s.mu.Unlock()
 	defer r.mu.Unlock()
 	for i, st := range r.seats {
 		if st != nil && m.Token != "" && st.token == m.Token {
@@ -458,7 +475,16 @@ func (r *Room) peerNotify(seatNo int, online bool) {
 }
 
 func (r *Room) detach(seatNo int, k *conn) {
+	// Lock in the same order as join so a cancellation cannot strand the next player.
+	r.srv.mu.Lock()
 	r.mu.Lock()
+	if r.srv.waiting == r && r.seats[seatNo] != nil && r.seats[seatNo].conn == k {
+		r.srv.waiting = nil
+		delete(r.srv.rooms, r.code)
+		r.match.Close()
+	}
+	r.srv.mu.Unlock()
+
 	defer r.mu.Unlock()
 	if st := r.seats[seatNo]; st != nil && st.conn == k {
 		st.conn = nil

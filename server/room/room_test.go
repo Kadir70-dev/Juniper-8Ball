@@ -415,3 +415,51 @@ func TestSilentWebSocketClientIsDroppedAndKeepsItsSeat(t *testing.T) {
 		t.Fatalf("a connection that answers pings must not be dropped: %v", err)
 	}
 }
+
+func TestPlayNow(t *testing.T) {
+	each(t, func(t *testing.T, tr string) {
+		s := start(t)
+		a, b := pair(t, s, tr, "@quick")
+		c, d := pair(t, s, tr, "@quick")
+		if a.Room != b.Room || c.Room != d.Room || a.Room == c.Room || !strings.HasPrefix(a.Room, "Q-") {
+			t.Fatalf("incorrect pair assignments: %v %v %v %v", a.Room, b.Room, c.Room, d.Room)
+		}
+		private := dial(t, s, tr, "private")
+		defer private.Close()
+		if private.Join(a.Room) == nil {
+			t.Fatal("private join accepted for public room")
+		}
+	})
+}
+
+func TestPlayNowCancellation(t *testing.T) {
+	each(t, func(t *testing.T, tr string) {
+		s := start(t)
+		a := dial(t, s, tr, "leaver")
+		if err := a.Join("@quick"); err != nil {
+			t.Fatal(err)
+		}
+		old := a.Room
+		a.Close()
+		probe := dial(t, s, tr, "probe")
+		defer probe.Close()
+		deadline := time.Now().Add(3 * time.Second)
+		for {
+			if err := probe.Send(proto.Msg{T: "rejoin", Room: old, Token: "invalid"}); err != nil {
+				t.Fatal(err)
+			}
+			_, err := probe.Expect("sync", time.Second)
+			if code(t, err) == proto.CodeNoRoom {
+				break
+			}
+			if time.Now().After(deadline) {
+				t.Fatal("abandoned queue entry survived disconnect")
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+		b, _ := pair(t, s, tr, "@quick")
+		if b.Room == old {
+			t.Fatal("matched into abandoned room")
+		}
+	})
+}
