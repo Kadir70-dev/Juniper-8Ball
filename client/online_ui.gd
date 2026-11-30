@@ -184,7 +184,8 @@ func click(p:Vector2) -> bool:
 		t.queue_redraw()
 		return true
 	p.y+=lift
-	if Rect2(280,404,230,48).has_point(p): create_room()
+	if Rect2(530,181,230,52).has_point(p): connect_to("@quick")
+	elif Rect2(280,404,230,48).has_point(p): create_room()
 	elif Rect2(530,346,230,40).has_point(p): join_room()
 	elif Rect2(530,404,230,48).has_point(p):
 		close()
@@ -445,13 +446,16 @@ func draw():
 	t.panel(Rect2(250,170,540,340),Color("#142924"),16)
 	t.label(Vector2(280,222),t.T("online"),28,t.GOLD,480)
 	if screen=="waiting":
-		t.label(Vector2(280,320),net.room,64,t.INK,480,true)
-		t.label(Vector2(280,372),t.T("waiting_for")%net.room,17,t.MUTE,480)
+		var quick=net.room=="@quick" or net.room.begins_with("Q-")
+		t.label(Vector2(280,320),t.T("play_now") if quick else net.room,42 if quick else 64,t.INK,480,true)
+		t.label(Vector2(280,372),t.T("search_player") if quick else t.T("waiting_for")%net.room,17,t.MUTE,480)
 		t.label(Vector2(280,432),message,17,t.GOLD,480)
 		t.panel(Rect2(405,452,230,44),Color("#2c4a41"),8)
 		t.label(Vector2(405,483),t.T("back"),18,t.INK,230,true)
 		t.draw_set_transform(Vector2.ZERO)
 		return
+	t.panel(Rect2(530,181,230,52),t.GOLD,8)
+	t.label(Vector2(530,214),t.T("play_now"),19,Color("#182820"),230,true)
 	t.label(Vector2(280,268),t.T("server"),14,t.MUTE,480)
 	t.label(Vector2(280,338),t.T("room_code"),14,t.MUTE,230)
 	t.panel(Rect2(530,346,230,40),t.GOLD,8)

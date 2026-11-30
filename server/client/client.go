@@ -149,7 +149,7 @@ func (c *Client) Join(room string) error {
 	if err != nil {
 		return err
 	}
-	c.Room, c.Token, c.Seat = room, m.Token, m.Seat
+	c.Room, c.Token, c.Seat = m.Room, m.Token, m.Seat
 	return c.checkRack(m)
 }
 

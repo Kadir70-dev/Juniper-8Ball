@@ -2,7 +2,7 @@ name: Android debug APK
 on:
   workflow_dispatch:
   push:
-    branches: [feature/gate-2-mobile-offline, integration/gate2-jaws, feature/club-modes]
+    branches: [feature/gate-2-mobile-offline, integration/gate2-jaws, feature/club-modes, feature/play-now]
 permissions:
   contents: read
 env:
