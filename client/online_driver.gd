@@ -2,6 +2,7 @@ extends Node
 # Debug builds only (needs --drive=NAME after the engine's "--"): plays one side of an online rack by pressing the same
 # buttons a person would, through Table.click, so the whole path (lobby, WebSocket, protobuf, server rulings, animation,
 # reconnect) is exercised in a real window. Used by scripts/online-ui-proof.sh; it is not part of a release.
+#   --drive=quick1|quick2  both press Quick match and are paired by the server queue
 #   --drive=host|guest   host creates a room, guest joins --room=CODE
 #   --shots=DIR          save screenshots at key moments
 #   --freeze-after=N     after sending my Nth shot, stop reading the socket (as if the app were dying)
@@ -52,7 +53,9 @@ func _process(delta:float):
 				t.online.open()   # same as choosing the online mode
 			if o.screen=="lobby" and o.active:
 				shot("lobby")
-				if role=="host":
+				if role.begins_with("quick"):
+					t.click(Vector2(650,210))   # Quick match
+				elif role=="host":
 					t.click(Vector2(395,430))   # Create room
 				else:
 					o.code_edit.text=ONLINE_UI.arg("room")
@@ -62,7 +65,7 @@ func _process(delta:float):
 			elif o.screen=="waiting" or o.screen=="play":
 				step="play"   # resumed from a saved seat
 		"lobby_done":
-			if o.screen=="waiting": shot("waiting")
+			if o.screen=="waiting" or o.screen=="searching": shot("waiting")
 			if o.screen=="play": step="play"
 		"play":
 			play_step()
