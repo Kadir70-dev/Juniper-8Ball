@@ -1,0 +1,240 @@
+{
+ "evidence_id": "ev_6553738835de00b4e4411239a4380bb1588bb91787eb50638f175de911da9f8b",
+ "evidence_format": 2,
+ "subject": {
+  "identity": {
+   "kind": "file",
+   "sha256": "cae0e115fd54770c4807eb4bafc7c67beca6314b77f1b28c1d252fec7922c08c",
+   "selection": null,
+   "format": "apk",
+   "architecture": null
+  },
+  "name": "juniper-debug.apk",
+  "local_path": "<target>/juniper-debug.apk"
+ },
+ "provider": {
+  "id": "rea-release-exposure",
+  "name": "REA release exposure audit",
+  "version": "1"
+ },
+ "analysis_profile": null,
+ "predicate_type": "rea.analysis",
+ "operation": "audit_release_exposure",
+ "parameters": {
+  "path": "<target>/juniper-debug.apk",
+  "max_file_bytes": 268435456
+ },
+ "raw_result": null,
+ "normalized_result": {
+  "target": {
+   "selected_path": "<target>/juniper-debug.apk",
+   "kind": "file",
+   "format": "apk",
+   "sha256": "cae0e115fd54770c4807eb4bafc7c67beca6314b77f1b28c1d252fec7922c08c"
+  },
+  "checks": [
+   {
+    "id": "javascript.source_map_sources",
+    "status": "unknown",
+    "severity": null,
+    "confidence": "inferred",
+    "observation": {
+     "counts": {
+      "embedded": 0,
+      "without_sources": 0,
+      "unparsed": 0,
+      "skipped": 169
+     },
+     "samples": []
+    },
+    "locations": [
+     {
+      "kind": "artifact-path",
+      "path": "<target>/juniper-debug.apk"
+     }
+    ],
+    "remediation": "Ship the release without sourcesContent. Remove the source maps or omit sourcesContent from maps that ship.",
+    "next_probe": null
+   },
+   {
+    "id": "javascript.source_maps",
+    "status": "unknown",
+    "severity": null,
+    "confidence": "inferred",
+    "observation": {
+     "counts": {
+      "embedded": 0,
+      "without_sources": 0,
+      "unparsed": 0,
+      "skipped": 169
+     },
+     "samples": []
+    },
+    "locations": [
+     {
+      "kind": "artifact-path",
+      "path": "<target>/juniper-debug.apk"
+     }
+    ],
+    "remediation": "Do not ship source maps beside the release.",
+    "next_probe": null
+   },
+   {
+    "id": "packaging.extractable_payload",
+    "status": "not_observed",
+    "severity": null,
+    "confidence": "observed",
+    "observation": {
+     "counts": {
+      "readable_members": 0,
+      "unreadable_members": 0,
+      "formats": 0
+     },
+     "samples": []
+    },
+    "locations": [
+     {
+      "kind": "artifact-path",
+      "path": "<target>/juniper-debug.apk"
+     }
+    ],
+    "remediation": "Readable members are part of this package format. Treat packaged sources as public. This check does not rewrite the artifact.",
+    "next_probe": "inspect_artifact"
+   },
+   {
+    "id": "native.debug_companions",
+    "status": "not_observed",
+    "severity": null,
+    "confidence": "observed",
+    "observation": {
+     "counts": {
+      "companions": 0,
+      "skipped": 0
+     },
+     "samples": []
+    },
+    "locations": [
+     {
+      "kind": "artifact-path",
+      "path": "<target>/juniper-debug.apk"
+     }
+    ],
+    "remediation": "Do not ship .pdb, .dSYM, .debug, or linker map files beside the release.",
+    "next_probe": null
+   },
+   {
+    "id": "text.credential_markers",
+    "status": "unknown",
+    "severity": null,
+    "confidence": "inferred",
+    "observation": {
+     "counts": {
+      "scanned_members": 0,
+      "skipped_members": 169,
+      "omitted_hits": 0
+     },
+     "samples": []
+    },
+    "locations": [
+     {
+      "kind": "artifact-path",
+      "path": "<target>/juniper-debug.apk"
+     }
+    ],
+    "remediation": "Remove the provider-prefixed credential from the shipped text and rotate it if it is real. This check reports the rule id and location only.",
+    "next_probe": null
+   },
+   {
+    "id": "android.manifest",
+    "status": "not_assessed",
+    "severity": null,
+    "confidence": "inferred",
+    "observation": {
+     "counts": {
+      "assessed": 0
+     },
+     "samples": []
+    },
+    "locations": [
+     {
+      "kind": "artifact-path",
+      "path": "<target>/juniper-debug.apk"
+     }
+    ],
+    "remediation": "This audit does not read Android manifests. Use inspect_android_package, which needs JADX.",
+    "next_probe": "inspect_android_package"
+   }
+  ],
+  "summary": {
+   "by_status": {
+    "exposed": 0,
+    "not_observed": 2,
+    "unknown": 3,
+    "not_assessed": 1
+   },
+   "by_severity": {
+    "high": 0,
+    "medium": 0,
+    "low": 0,
+    "info": 0
+   },
+   "highest_exposed_severity": null,
+   "no_exposure_observed_in_assessed_checks": true
+  },
+  "coverage": {
+   "allowances": [
+    "Selected file reads stop at max_file_bytes (268435456 bytes by default).",
+    "Text member scans read at most 262144 bytes each and 4194304 bytes in total.",
+    "HTML script targets keep at most 1048576 bytes of resolved paths. Later targets stay unassessed.",
+    "Local source map targets keep at most 1048576 bytes of resolved paths. Later targets stay unassessed.",
+    "Source map scans read at most 32 maps and 1048576 bytes each. sourcesContent text is counted and then dropped.",
+    "Other files and package members are identified from their first 4096 bytes, and those without a NUL byte in that prefix are scanned as text. Up to 64 packaged PE images are read for debug records, 262144 bytes each.",
+    "Packaged ELF, Mach-O, and PE images are read in full and copied to a temporary file to probe for an embedded package. They share one max_file_bytes allowance, and an image that does not fit is not probed.",
+    "Go, Rust, and Electron fuse readers run on at most 4 native images."
+   ],
+   "inapplicable_checks": [
+    "electron.run_as_node",
+    "electron.asar_integrity",
+    "electron.only_load_from_asar",
+    "electron.node_cli_inspect",
+    "native.pdb_path",
+    "go.build_paths",
+    "rust.dependency_metadata",
+    "native.hardening",
+    "macho.hardened_runtime"
+   ],
+   "omitted": [
+    {
+     "subject": "source maps",
+     "count": 169,
+     "reason": "A source map exceeded the map count or byte allowance, could not be read, was a link that is not followed, was past the package entry cap or the HTML inline script limit, was declared but not found, or sat in a script that could not be fully decoded or examined as one; inline CSS source-map directives are not inspected."
+    },
+    {
+     "subject": "text members",
+     "count": 169,
+     "reason": "A text member exceeded the text byte allowance, could not be read or fully decoded, or was past the package entry cap."
+    }
+   ]
+  },
+  "limitations": [
+   "This report states what static analysis of the selected artifact recovered. It does not establish that the application is secure.",
+   "ZIP inventory lists central-directory entries only. Non-entry bytes, including leading bytes before the first entry such as a self-extractor stub, an APK Signing Block before the central directory or a ZIP comment after it, are not occurrences."
+  ]
+ },
+ "confidence": "observed",
+ "authority": "shipped-artifact",
+ "environment": null,
+ "limitations": [
+  "This report states what static analysis of the selected artifact recovered. It does not establish that the application is secure.",
+  "ZIP inventory lists central-directory entries only. Non-entry bytes, including leading bytes before the first entry such as a self-extractor stub, an APK Signing Block before the central directory or a ZIP comment after it, are not occurrences."
+ ],
+ "relationship_coverage": null,
+ "locations": [
+  {
+   "kind": "artifact-path",
+   "path": "<target>/juniper-debug.apk"
+  }
+ ],
+ "evidence_links": [],
+ "caller_input_path": "<target>/juniper-debug.apk"
+}

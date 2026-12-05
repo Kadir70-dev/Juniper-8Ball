@@ -1,0 +1,204 @@
+{
+ "evidence_id": "ev_30e77427043ecf8f704ecb741b2997819790b74d3644e42a91703243d2e1a35d",
+ "evidence_format": 2,
+ "subject": {
+  "identity": {
+   "kind": "file",
+   "sha256": "bf120b20cf901d55607e73a5c42211206e1d2812fcf0d97a6002aae5d9aa3f38",
+   "selection": null,
+   "format": "elf",
+   "architecture": null
+  },
+  "name": "libpool.so",
+  "local_path": "<target>/libpool.so"
+ },
+ "provider": {
+  "id": "rea-release-exposure",
+  "name": "REA release exposure audit",
+  "version": "1"
+ },
+ "analysis_profile": null,
+ "predicate_type": "rea.analysis",
+ "operation": "audit_release_exposure",
+ "parameters": {
+  "path": "<target>/libpool.so",
+  "max_file_bytes": 268435456
+ },
+ "raw_result": null,
+ "normalized_result": {
+  "target": {
+   "selected_path": "<target>/libpool.so",
+   "kind": "executable",
+   "format": "elf",
+   "sha256": "bf120b20cf901d55607e73a5c42211206e1d2812fcf0d97a6002aae5d9aa3f38"
+  },
+  "checks": [
+   {
+    "id": "packaging.extractable_payload",
+    "status": "not_observed",
+    "severity": null,
+    "confidence": "observed",
+    "observation": {
+     "counts": {
+      "readable_members": 0,
+      "unreadable_members": 0,
+      "formats": 0
+     },
+     "samples": []
+    },
+    "locations": [
+     {
+      "kind": "artifact-path",
+      "path": "<target>/libpool.so"
+     }
+    ],
+    "remediation": "Readable members are part of this package format. Treat packaged sources as public. This check does not rewrite the artifact.",
+    "next_probe": "inspect_artifact"
+   },
+   {
+    "id": "native.debug_companions",
+    "status": "not_observed",
+    "severity": null,
+    "confidence": "observed",
+    "observation": {
+     "counts": {
+      "companions": 0,
+      "skipped": 0
+     },
+     "samples": []
+    },
+    "locations": [
+     {
+      "kind": "artifact-path",
+      "path": "<target>/libpool.so"
+     }
+    ],
+    "remediation": "Do not ship .pdb, .dSYM, .debug, or linker map files beside the release.",
+    "next_probe": null
+   },
+   {
+    "id": "go.build_paths",
+    "status": "unknown",
+    "severity": null,
+    "confidence": "inferred",
+    "observation": {
+     "counts": {
+      "images": 1,
+      "paths": 0
+     },
+     "samples": []
+    },
+    "locations": [
+     {
+      "kind": "artifact-path",
+      "path": "<target>/libpool.so"
+     }
+    ],
+    "remediation": "Rebuild with -trimpath so file paths are not written into the binary. Module names can remain.",
+    "next_probe": "inspect_go_binary"
+   },
+   {
+    "id": "rust.dependency_metadata",
+    "status": "unknown",
+    "severity": null,
+    "confidence": "inferred",
+    "observation": {
+     "counts": {
+      "images": 1,
+      "packages": 0
+     },
+     "samples": []
+    },
+    "locations": [
+     {
+      "kind": "artifact-path",
+      "path": "<target>/libpool.so"
+     }
+    ],
+    "remediation": "Omit cargo-auditable metadata from the release if the crate list should not ship.",
+    "next_probe": "inspect_rust_binary"
+   },
+   {
+    "id": "native.hardening",
+    "status": "not_assessed",
+    "severity": null,
+    "confidence": "inferred",
+    "observation": {
+     "counts": {
+      "assessed": 0
+     },
+     "samples": []
+    },
+    "locations": [
+     {
+      "kind": "artifact-path",
+      "path": "<target>/libpool.so"
+     }
+    ],
+    "remediation": "This audit does not assess native hardening. Use inspect_binary_hardening when that tool is available.",
+    "next_probe": "inspect_binary_hardening"
+   }
+  ],
+  "summary": {
+   "by_status": {
+    "exposed": 0,
+    "not_observed": 2,
+    "unknown": 2,
+    "not_assessed": 1
+   },
+   "by_severity": {
+    "high": 0,
+    "medium": 0,
+    "low": 0,
+    "info": 0
+   },
+   "highest_exposed_severity": null,
+   "no_exposure_observed_in_assessed_checks": true
+  },
+  "coverage": {
+   "allowances": [
+    "Selected file reads stop at max_file_bytes (268435456 bytes by default).",
+    "Text member scans read at most 262144 bytes each and 4194304 bytes in total.",
+    "HTML script targets keep at most 1048576 bytes of resolved paths. Later targets stay unassessed.",
+    "Local source map targets keep at most 1048576 bytes of resolved paths. Later targets stay unassessed.",
+    "Source map scans read at most 32 maps and 1048576 bytes each. sourcesContent text is counted and then dropped.",
+    "Other files and package members are identified from their first 4096 bytes, and those without a NUL byte in that prefix are scanned as text. Up to 64 packaged PE images are read for debug records, 262144 bytes each.",
+    "Packaged ELF, Mach-O, and PE images are read in full and copied to a temporary file to probe for an embedded package. They share one max_file_bytes allowance, and an image that does not fit is not probed.",
+    "Go, Rust, and Electron fuse readers run on at most 4 native images."
+   ],
+   "inapplicable_checks": [
+    "javascript.source_map_sources",
+    "javascript.source_maps",
+    "electron.run_as_node",
+    "electron.asar_integrity",
+    "electron.only_load_from_asar",
+    "electron.node_cli_inspect",
+    "native.pdb_path",
+    "text.credential_markers",
+    "macho.hardened_runtime",
+    "android.manifest"
+   ],
+   "omitted": []
+  },
+  "limitations": [
+   "This report states what static analysis of the selected artifact recovered. It does not establish that the application is secure.",
+   "Inventory covers root bytes only; child container entries were not examined."
+  ]
+ },
+ "confidence": "observed",
+ "authority": "shipped-artifact",
+ "environment": null,
+ "limitations": [
+  "This report states what static analysis of the selected artifact recovered. It does not establish that the application is secure.",
+  "Inventory covers root bytes only; child container entries were not examined."
+ ],
+ "relationship_coverage": null,
+ "locations": [
+  {
+   "kind": "artifact-path",
+   "path": "<target>/libpool.so"
+  }
+ ],
+ "evidence_links": [],
+ "caller_input_path": "<target>/libpool.so"
+}

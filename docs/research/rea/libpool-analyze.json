@@ -1,0 +1,360 @@
+{
+ "evidence_id": "ev_95eedaef3c9dbb51e51e5d5152de61abca6b19bec3f3d3278b4473300b4db58f",
+ "evidence_format": 2,
+ "subject": {
+  "identity": {
+   "kind": "file",
+   "sha256": "bf120b20cf901d55607e73a5c42211206e1d2812fcf0d97a6002aae5d9aa3f38",
+   "selection": null,
+   "format": "elf",
+   "architecture": "x86_64"
+  },
+  "name": "libpool.so",
+  "local_path": "<target>/libpool.so"
+ },
+ "provider": {
+  "id": "rea-workflow",
+  "name": "REA composed investigation workflow",
+  "version": "1"
+ },
+ "analysis_profile": {
+  "provider": {
+   "id": "rea-workflow",
+   "name": "REA composed investigation workflow",
+   "version": "1"
+  },
+  "parameters": {
+   "upstream_analysis_profile": {
+    "provider": {
+     "id": "ghidra",
+     "name": "Ghidra",
+     "version": "12.2"
+    },
+    "parameters": {
+     "target_kind": "executable",
+     "target_format": "elf",
+     "architecture": "x86_64",
+     "available_architectures": [
+      "x86_64"
+     ],
+     "import_mode": "ephemeral-source-immutable",
+     "producer": {
+      "rea_version": "7.0.0",
+      "sources_sha256": "421293b926bfa9813211da076b29f501b53c382db659370dd71c812e1b7b2ead"
+     },
+     "annotation_policy": "atomic-function-entry-metadata",
+     "loader_relocation_semantics": "volatile-unapplied-relocation-destinations",
+     "no_return_repair": "returning-imports-decoded-return",
+     "process_launch": "inspected-jvm-launch-support",
+     "decompiler_jump_loads": true,
+     "loader": "auto-from-header",
+     "language_id": "auto-from-header",
+     "compiler_spec_id": "auto-default",
+     "analyzer_preset": "ghidra-default",
+     "function_coordinate_context": {
+      "kind": "native-function-coordinate-context-v1",
+      "selected_image": null,
+      "mapping_sha256": "55a7964dc0bcdf067484a281c658e6ca8457a49405e0ea9dbd080366ee4c3198"
+     }
+    },
+    "digest": "8de6b46d1f2a34184bf517fcde9890fb047072c2755489493353ae0a500eecee"
+   },
+   "source_limitations": "provider-operation-caveats-v1",
+   "workflow_revision": 5
+  },
+  "digest": "2734e2352354a4f6847f377c6cbb16f812bf8dd200cdc5d276410fad6cb27171"
+ },
+ "predicate_type": "rea.analysis",
+ "operation": "binary_overview",
+ "parameters": {},
+ "raw_result": null,
+ "normalized_result": {
+  "document": "target-bf120b20cf90.so",
+  "image_base": "0x100000",
+  "segments": [
+   {
+    "name": "segment_0.1",
+    "start": "0x100000",
+    "end": "0x1002a8",
+    "length": 680,
+    "image_base": "0x100000",
+    "address_space": "ram"
+   },
+   {
+    "name": ".note.gnu.property",
+    "start": "0x1002a8",
+    "end": "0x1002c8",
+    "length": 32,
+    "image_base": "0x100000",
+    "address_space": "ram"
+   },
+   {
+    "name": ".note.gnu.build-id",
+    "start": "0x1002c8",
+    "end": "0x1002ec",
+    "length": 36,
+    "image_base": "0x100000",
+    "address_space": "ram"
+   },
+   {
+    "name": ".gnu.hash",
+    "start": "0x1002f0",
+    "end": "0x100398",
+    "length": 168,
+    "image_base": "0x100000",
+    "address_space": "ram"
+   },
+   {
+    "name": ".dynsym",
+    "start": "0x100398",
+    "end": "0x100638",
+    "length": 672,
+    "image_base": "0x100000",
+    "address_space": "ram"
+   },
+   {
+    "name": ".dynstr",
+    "start": "0x100638",
+    "end": "0x100822",
+    "length": 490,
+    "image_base": "0x100000",
+    "address_space": "ram"
+   },
+   {
+    "name": ".gnu.version",
+    "start": "0x100822",
+    "end": "0x10085a",
+    "length": 56,
+    "image_base": "0x100000",
+    "address_space": "ram"
+   },
+   {
+    "name": ".gnu.version_r",
+    "start": "0x100860",
+    "end": "0x100910",
+    "length": 176,
+    "image_base": "0x100000",
+    "address_space": "ram"
+   },
+   {
+    "name": ".rela.dyn",
+    "start": "0x100910",
+    "end": "0x1009b8",
+    "length": 168,
+    "image_base": "0x100000",
+    "address_space": "ram"
+   },
+   {
+    "name": ".rela.plt",
+    "start": "0x1009b8",
+    "end": "0x100b98",
+    "length": 480,
+    "image_base": "0x100000",
+    "address_space": "ram"
+   },
+   {
+    "name": ".init",
+    "start": "0x101000",
+    "end": "0x10101b",
+    "length": 27,
+    "image_base": "0x100000",
+    "address_space": "ram"
+   },
+   {
+    "name": ".plt",
+    "start": "0x101020",
+    "end": "0x101170",
+    "length": 336,
+    "image_base": "0x100000",
+    "address_space": "ram"
+   },
+   {
+    "name": ".plt.got",
+    "start": "0x101170",
+    "end": "0x101180",
+    "length": 16,
+    "image_base": "0x100000",
+    "address_space": "ram"
+   },
+   {
+    "name": ".plt.sec",
+    "start": "0x101180",
+    "end": "0x1012c0",
+    "length": 320,
+    "image_base": "0x100000",
+    "address_space": "ram"
+   },
+   {
+    "name": ".text",
+    "start": "0x1012c0",
+    "end": "0x103f86",
+    "length": 11462,
+    "image_base": "0x100000",
+    "address_space": "ram"
+   },
+   {
+    "name": ".fini",
+    "start": "0x103f88",
+    "end": "0x103f95",
+    "length": 13,
+    "image_base": "0x100000",
+    "address_space": "ram"
+   },
+   {
+    "name": ".rodata",
+    "start": "0x104000",
+    "end": "0x104638",
+    "length": 1592,
+    "image_base": "0x100000",
+    "address_space": "ram"
+   },
+   {
+    "name": ".eh_frame_hdr",
+    "start": "0x104638",
+    "end": "0x10471c",
+    "length": 228,
+    "image_base": "0x100000",
+    "address_space": "ram"
+   },
+   {
+    "name": ".eh_frame",
+    "start": "0x104720",
+    "end": "0x104ad4",
+    "length": 948,
+    "image_base": "0x100000",
+    "address_space": "ram"
+   },
+   {
+    "name": ".init_array",
+    "start": "0x105dc8",
+    "end": "0x105dd0",
+    "length": 8,
+    "image_base": "0x100000",
+    "address_space": "ram"
+   },
+   {
+    "name": ".fini_array",
+    "start": "0x105dd0",
+    "end": "0x105dd8",
+    "length": 8,
+    "image_base": "0x100000",
+    "address_space": "ram"
+   },
+   {
+    "name": ".dynamic",
+    "start": "0x105dd8",
+    "end": "0x105fc8",
+    "length": 496,
+    "image_base": "0x100000",
+    "address_space": "ram"
+   },
+   {
+    "name": ".got",
+    "start": "0x105fc8",
+    "end": "0x105fe8",
+    "length": 32,
+    "image_base": "0x100000",
+    "address_space": "ram"
+   },
+   {
+    "name": ".got.plt",
+    "start": "0x105fe8",
+    "end": "0x1060a0",
+    "length": 184,
+    "image_base": "0x100000",
+    "address_space": "ram"
+   },
+   {
+    "name": ".data",
+    "start": "0x1060a0",
+    "end": "0x1060a8",
+    "length": 8,
+    "image_base": "0x100000",
+    "address_space": "ram"
+   },
+   {
+    "name": ".bss",
+    "start": "0x1060c0",
+    "end": "0x106120",
+    "length": 96,
+    "image_base": "0x100000",
+    "address_space": "ram"
+   },
+   {
+    "name": "EXTERNAL",
+    "start": "0x107000",
+    "end": "0x107050",
+    "length": 80,
+    "image_base": "0x100000",
+    "address_space": "ram"
+   },
+   {
+    "name": ".comment",
+    "start": ".comment:0x0",
+    "end": ".comment:0x2d",
+    "length": 45,
+    "image_base": "0x100000",
+    "address_space": ".comment"
+   },
+   {
+    "name": ".shstrtab",
+    "start": ".shstrtab:0x0",
+    "end": ".shstrtab:0x10d",
+    "length": 269,
+    "image_base": "0x100000",
+    "address_space": ".shstrtab"
+   },
+   {
+    "name": ".strtab",
+    "start": ".strtab:0x0",
+    "end": ".strtab:0x45a",
+    "length": 1114,
+    "image_base": "0x100000",
+    "address_space": ".strtab"
+   },
+   {
+    "name": ".symtab",
+    "start": ".symtab:0x0",
+    "end": ".symtab:0x5e8",
+    "length": 1512,
+    "image_base": "0x100000",
+    "address_space": ".symtab"
+   },
+   {
+    "name": "_elfSectionHeaders",
+    "start": "_elfSectionHeaders:0x0",
+    "end": "_elfSectionHeaders:0x780",
+    "length": 1920,
+    "image_base": "0x100000",
+    "address_space": "_elfSectionHeaders"
+   }
+  ],
+  "segment_count": 32,
+  "procedure_count": 70,
+  "string_count": 138,
+  "inventory_coverage": {
+   "scope": "provider_inventory",
+   "discovery_coverage": "unknown"
+  }
+ },
+ "confidence": "derived",
+ "authority": "shipped-artifact",
+ "environment": null,
+ "limitations": [
+  "Derived by an REA composed workflow.",
+  "Ghidra (ghidra 12.2) read_binary_inventory_summary: Cancelling an active Ghidra read request stops only that request when Ghidra answers it within 2000 ms, as a decompilation does (REA_GHIDRA_CANCEL_GRACE_MS, default). Cancelling an active edit (annotate_native_function, define_native_data_types, set_address_name, set_addresses_names), or a read Ghidra does not answer in time, terminates the ephemeral database and discards session annotations; the selected target remains open and the next provider query imports the original artifact again.",
+  "Ghidra (ghidra 12.2) read_binary_inventory_summary: Counts use the complete defined-string inventory and the same local/external function inventory as list_strings and list_procedures. They do not establish discovery of undefined strings or unidentified functions.",
+  "Ghidra (ghidra 12.2) read_binary_inventory_summary: Default-space addresses use lowercase 0x-prefixed hexadecimal; other address spaces use <percent-encoded-space>:0x<hex>.",
+  "Ghidra (ghidra 12.2) read_binary_inventory_summary: Ghidra Program checkpoint mode is disabled: closing discards metadata edits; original executable bytes are unchanged. For stock ELF/PE/Mach-O on Linux/macOS, set REA_GHIDRA_CHECKPOINT_DIR to a private absolute directory before starting REA (restart MCP after changing its startup environment).",
+  "Ghidra (ghidra 12.2) read_binary_inventory_summary: Known provider defect ghidra-9996 (jump-table-flow-references-omitted): Ghidra 12.2 can omit jump-table flow references and emit incorrect decompiler output for clang -O0 x86-64 switches whose case labels start above zero. Upstream issue https://github.com/NationalSecurityAgency/ghidra/issues/9996 is closed by c93917a622211349998f641de54cfdbe0e0e5bee, milestone 12.2.1, which is not yet released. This limitation is recorded for parsed 12.2 releases whose patch is below 12.2.1, including a zero patch and a suffix, and clears on 12.2.1. REA's verified switch lane compiles with -O2 and does not cover this shape.",
+  "Ghidra (ghidra 12.2) read_binary_inventory_summary: Memory-block end addresses are exclusive; segment lengths use those observed address coordinates.",
+  "Ghidra (ghidra 12.2) read_binary_inventory_summary: Only Ghidra-defined string Data is observed; packed or undefined string bytes may be absent. Completeness applies to that inventory, and an empty search does not establish that text is absent from the artifact. If an address is known, use read_bytes and xrefs to inspect bytes and references.",
+  "Ghidra (ghidra 12.2) read_binary_inventory_summary: The session serves operations only after Ghidra reports default auto-analysis complete; incomplete analysis does not expose partial results."
+ ],
+ "relationship_coverage": null,
+ "locations": [],
+ "evidence_links": [
+  "ev_b2540d81c039f85cd3f76ae44551fad2ca8f990c7fec6f0a8fcd08427ca2a5c6"
+ ],
+ "caller_input_path": "<target>/libpool.so"
+}
