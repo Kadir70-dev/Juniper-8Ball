@@ -61,6 +61,8 @@ type Match struct {
 	state   State
 	history []Result
 	game    int // 8 or 9
+	breaker int
+	log     []Entry // every accepted shot and every timeout, in order: what Verify replays
 }
 
 func NewMatch() *Match {
@@ -107,6 +109,7 @@ func (m *Match) Game() int { return m.game }
 func NewMatchFor(breaker int) *Match {
 	m := NewMatch()
 	m.state.Turn = breaker & 1
+	m.breaker = breaker & 1
 	return m
 }
 
@@ -116,6 +119,7 @@ func (m *Match) Timeout() *Error {
 	if m.state.Winner >= 0 {
 		return fail(ErrGameOver, "the rack is finished")
 	}
+	m.log = append(m.log, Entry{Timeout: true, Seat: m.state.Turn})
 	m.state.Turn = 1 - m.state.Turn
 	m.state.Hand = true
 	return nil
@@ -244,5 +248,6 @@ func (m *Match) Apply(seat, seq int, in ShotInput) (*Result, *Error) {
 		r.Pots = []int{}
 	}
 	m.history = append(m.history, r)
+	m.log = append(m.log, Entry{Seat: shooter, Seq: r.Seq, Input: in, Result: r})
 	return &r, nil
 }

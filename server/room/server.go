@@ -624,6 +624,13 @@ func (r *Room) report(winner int, reason, digest string) {
 		return
 	}
 	r.reported = true
+	// Anti-cheat: replay the whole rack from its inputs before anything is rated.
+	if err := game.Verify(r.match.Game(), r.match.Breaker(), r.match.Log()); err != nil {
+		r.srv.Log.Printf("room %s: rack %d failed replay verification, not rated: %v", r.code, r.games, err)
+		r.srv.event(map[string]any{"ev": "verify_failed", "room": r.code, "game": r.games, "err": err.Error()})
+		return
+	}
+	r.srv.event(map[string]any{"ev": "verified", "room": r.code, "game": r.games, "steps": len(r.match.Log())})
 	f := Finished{Ref: fmt.Sprintf("%s:%d", r.uid, r.games), Winner: winner, Reason: reason, Shots: r.shots, Digest: digest}
 	for i, st := range r.seats {
 		if st != nil {

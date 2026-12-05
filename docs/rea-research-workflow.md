@@ -29,3 +29,6 @@ Use REA for Juniper's own binaries, local test builds and other explicitly autho
 - G8: document changes, evidence, unresolved risks, rollback and release checklist. Push only to authorized destinations; merge/deploy/publish only under applicable approval gates.
 
 Write research outputs under docs/research/ (feature-matrix.md, physics-measurements.md, ux-audit.md, architecture.md, backlog.md, verification.md). Maintain a gate tracker with status, evidence, commit, blocker and next action. Continue unblocked tasks without waiting at every gate; stop for missing authorization, credentials, unsafe operations or irreversible changes.
+
+## Progress log (cycle 3)
+- 2026-12-06 cycle 3 · Server-authoritative replay verification (anti-cheat): game.Verify rebuilds every finished rack from its inputs (shots and shot-clock timeouts) on a fresh engine and must reproduce each ruling and digest; room.report rates nothing that fails (event verify_failed). TestVerifyAcceptsAnHonestRackAndCatchesTampering: honest 8-ball (85 steps) and 9-ball (53) pass; tampered power, digest, winner, seat, timeout and game type all rejected; rated rack with Postgres still passes.

@@ -288,5 +288,8 @@ Requested: execute docs/rea-master-prompt.md (G0–G8): REA setup, public-source
 - Evidence (this session): native ASan/UBSan pass; check-offline exit 0 (8-ball rack 17 shots, 9-ball rack 26, chat/missions fixtures 0 failures); check-server exit 0; go test -race ./... with Postgres all ok (room: 9-ball full rack over TCP-JSON and WS-protobuf, chat, mismatch, queues); quickmatch-proof 8-ball PASS (15 shots); PROOF_GAME=9 PROOF_CHAT=1 PASS (14 shots, balls 1-9, chat received by both windows); online-ui-proof PASS. Debug APK sha256 d152f4cda87be127026418ed49765202b2f0b34ceb3fa71d198f8bfe189ea840 (30,069,802 bytes, commit 78445b1), apksigner v2+v3.
 - Not verified: no phone or emulator run. Not done: login/leaderboard client screens, friends, Redis, anti-cheat replay checks, ads sandbox, iOS. Not pushed (GitHub not linked in the session).
 
+## REA cycle 3 — production features (2026-12-06, branch claude/rea-g0-g8)
+- 2026-12-06 cycle 3 · Server-authoritative replay verification (anti-cheat): game.Verify rebuilds every finished rack from its inputs (shots and shot-clock timeouts) on a fresh engine and must reproduce each ruling and digest; room.report rates nothing that fails (event verify_failed). TestVerifyAcceptsAnHonestRackAndCatchesTampering: honest 8-ball (85 steps) and 9-ball (53) pass; tampered power, digest, winner, seat, timeout and game type all rejected; rated rack with Postgres still passes.
+
 ## Claude workflow handoff
 Verified `scripts/check-offline.sh` on Linux x86-64 with Godot 4.7.2: native tests, rules fixtures and a full rack pass; simulation version 5; x86-64 and ARM64 CI replays identical.
