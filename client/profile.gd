@@ -10,6 +10,8 @@ const VENUES = [
 	{"id":"club","fee":200,"prize":360,"level":3},
 	{"id":"hall","fee":1000,"prize":1800,"level":6},
 	{"id":"royal","fee":5000,"prize":9000,"level":10}]
+# Tournament: three knockout rounds against computer players of rising level; the ticket is paid once, the prize only to the champion.
+const TOURNAMENT = {"fee":300,"prize":1200,"level":3,"rounds":3,"levels":[2,3,4]}
 const CUES = [
 	{"id":"classic","price":0,"level":1,"color":"#d1ae79","tip":"#9bcbd4"},
 	{"id":"ash","price":300,"level":2,"color":"#c9c4b4","tip":"#7fb88a"},
@@ -23,7 +25,7 @@ const CLOTHS = [
 	{"id":"charcoal","price":1500,"level":8,"color":"#3b4a47"}]
 const ACHIEVEMENTS = [
 	{"id":"first_win","coins":50},{"id":"win3","coins":100},{"id":"play10","coins":100},
-	{"id":"break_pot","coins":50},{"id":"streak3","coins":150},{"id":"run_table","coins":200},{"id":"level5","coins":250}]
+	{"id":"break_pot","coins":50},{"id":"streak3","coins":150},{"id":"run_table","coins":200},{"id":"level5","coins":250},{"id":"champion","coins":300}]
 
 var path = "user://profile.cfg"
 var d = {}
@@ -116,6 +118,27 @@ func record_result(won:bool, venue_id:String="", run_len:int=0) -> Dictionary:
 	if level()>=5: new_ach+=unlock("level5")
 	save()
 	return {"xp":xp,"coins":coins,"level_up":level()>before,"level":level(),"ach":new_ach}
+
+func can_enter_tournament() -> bool:
+	return level()>=TOURNAMENT["level"] and d["coins"]>=TOURNAMENT["fee"]
+
+func enter_tournament() -> bool:
+	if not can_enter_tournament(): return false
+	d["coins"]-=TOURNAMENT["fee"]
+	save()
+	return true
+
+func refund_tournament():
+	d["coins"]+=TOURNAMENT["fee"]
+	save()
+
+# The final was won: pay the prize and the achievement. (Each round win was already paid by record_result.)
+func finish_tournament() -> Dictionary:
+	d["coins"]+=TOURNAMENT["prize"]
+	d["xp"]+=100
+	var got=unlock("champion")
+	save()
+	return {"coins":TOURNAMENT["prize"],"xp":100,"ach":got,"level":level(),"level_up":false}
 
 func record_pot(n:int=1):
 	d["pots"]+=n

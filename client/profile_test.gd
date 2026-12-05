@@ -59,6 +59,20 @@ func run():
 	check(s.equip("cue","ruby") and s.cue_color()==Color("#bc4544"),"equip ruby")
 	check(not s.equip("cue","gold"),"cannot equip what is not owned")
 	check(not s.buy("cue","gold"),"cannot afford gold")
+	# tournament
+	var tp=PROFILE.new("user://profile_test4.cfg")
+	tp.reset()
+	check(not tp.can_enter_tournament() and not tp.enter_tournament(),"tournament is locked below level 3")
+	tp.d["xp"]=50*4
+	check(tp.can_enter_tournament() and tp.enter_tournament() and tp.d["coins"]==200,"tournament ticket 300")
+	tp.d["coins"]=100
+	check(not tp.enter_tournament() and tp.d["coins"]==100,"cannot afford the ticket")
+	tp.refund_tournament()
+	check(tp.d["coins"]==400,"refund returns the ticket")
+	var prize=tp.finish_tournament()
+	check(prize["coins"]==1200 and prize["ach"].has("champion") and tp.d["coins"]==400+1200+300 and tp.d["ach"].has("champion"),"champion prize and achievement: "+str(prize))
+	check(tp.finish_tournament()["ach"].is_empty(),"the champion achievement pays once")
+	DirAccess.remove_absolute("user://profile_test4.cfg")
 	# persistence
 	s.save()
 	var s2=PROFILE.new("user://profile_test3.cfg")

@@ -131,8 +131,14 @@ func draw_venues():
 		var label=T("lock_level")%v["level"] if locked else (T("need_coins") if not ok else T("play"))
 		var id=v["id"]
 		button(Rect2(r.position.x+288,r.position.y+60,150,44),label,func(): game.start_match("cpu",id),true,ok,16)
-	button(Rect2(58,440,924,70),T("free_play"),func(): game.start_match("cpu"),false,true,24)
-	game.label(Vector2(58,610),T("virtual"),14,MUTE,900)
+	button(Rect2(58,440,924,60),T("free_play"),func(): game.start_match("cpu"),false,true,22)
+	var tr=pr.TOURNAMENT
+	var tok=pr.can_enter_tournament()
+	game.panel(Rect2(58,512,924,86),CARD,14)
+	game.label(Vector2(78,546),T("tournament"),26,GOLD if pr.level()>=tr["level"] else MUTE,260)
+	game.label(Vector2(78,576),T("tour_sub")+"  ·  "+T("fee")+" "+str(tr["fee"])+"  ·  "+T("prize")+" "+str(tr["prize"]),15,INK,620)
+	button(Rect2(762,528,200,52),T("lock_level")%tr["level"] if pr.level()<tr["level"] else (T("need_coins") if not tok else T("play")),func(): game.start_match("tour"),true,tok,18)
+	game.label(Vector2(58,630),T("virtual"),14,MUTE,900)
 
 func draw_profile():
 	header(T("profile"),true)
@@ -151,11 +157,11 @@ func draw_profile():
 	for i in pr.ACHIEVEMENTS.size():
 		var a=pr.ACHIEVEMENTS[i]
 		var got=pr.d["ach"].has(a["id"])
-		var y=186+i*54
-		game.panel(Rect2(650,y,335,46),CARD if got else Color("#14231f"),10)
-		game.draw_circle(Vector2(674,y+23),9,GOLD if got else Color("#31463f"),true,-1,true)
-		game.label(Vector2(692,y+29),T("ach_"+a["id"]),16,INK if got else MUTE,200)
-		game.label(Vector2(895,y+29),"+%d"%a["coins"],15,GOLD if got else MUTE,80)
+		var y=186+i*48
+		game.panel(Rect2(650,y,335,42),CARD if got else Color("#14231f"),10)
+		game.draw_circle(Vector2(674,y+21),9,GOLD if got else Color("#31463f"),true,-1,true)
+		game.label(Vector2(692,y+27),T("ach_"+a["id"]),16,INK if got else MUTE,200)
+		game.label(Vector2(895,y+27),"+%d"%a["coins"],15,GOLD if got else MUTE,80)
 	game.label(Vector2(58,610),T("virtual"),14,MUTE,900)
 
 func draw_shop():

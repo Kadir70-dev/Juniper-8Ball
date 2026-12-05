@@ -76,6 +76,48 @@ func run():
 	check(game.profile.buy("cue","ruby") and game.profile.equip("cue","ruby") and game.profile.cue_color()==Color("#bc4544"),"cosmetic cue")
 	# the menu lists a hit for each button after drawing is simulated through its data (rects exist for every venue)
 	check(game.menu.VENUE_LEVEL.size()==game.profile.VENUES.size(),"every venue has a computer level")
+	# tournament: ticket once, three rounds against rising levels, prize only to the champion
+	game.profile.reset()
+	game.profile.d["xp"]=50*4
+	game.profile.d["coins"]=1000
+	game.start_match("tour")
+	check(game.cpu and game.tour_round==0 and game.level==2 and game.profile.d["coins"]==700,"tournament starts at round 1, level 2, ticket paid")
+	check(game.mode_text().contains("1"),"mode label shows the round: "+game.mode_text())
+	game.winner=0
+	game.finish_match()
+	check(not game.tour_done and game.reward["coins"]==20,"a round win pays the normal win and the tournament goes on")
+	var coins_r1=game.profile.d["coins"]
+	game.rematch()
+	check(game.tour_round==1 and game.level==3 and game.profile.d["coins"]==coins_r1,"next round: no new ticket, level 3")
+	game.winner=0
+	game.finish_match()
+	game.rematch()
+	check(game.tour_round==2 and game.level==4,"final: level 4")
+	var before_final=game.profile.d["coins"]
+	game.winner=0
+	game.finish_match()
+	check(game.tour_done and game.profile.d["coins"]>=before_final+1200+20 and game.profile.d["ach"].has("champion"),"champion: prize and trophy %s"%str(game.reward))
+	game.winner=0
+	game.rematch()
+	check(game.screen=="home" and game.tour_round==-1,"after the final the next tap returns to the menu")
+	# knocked out in round 2
+	game.profile.d["coins"]=1000
+	game.start_match("tour")
+	game.winner=0
+	game.finish_match()
+	game.rematch()
+	game.winner=1
+	game.finish_match()
+	check(game.tour_done and game.reward["coins"]==0 and game.winner==1,"a loss ends the tournament")
+	game.rematch()
+	check(game.screen=="home" and game.tour_round==-1,"knocked out returns to the menu")
+	# walking out before the first shot refunds the ticket; later it does not
+	game.screen="table"
+	game.profile.d["coins"]=1000
+	game.start_match("tour")
+	game.winner=-1
+	game.leave_match()
+	check(game.profile.d["coins"]==1000 and game.tour_round==-1,"unstarted tournament refunded")
 	# settings: volume reaches the sound player, guide cycles, reduced motion reaches the effects
 	game.menu.set_volume(50)
 	check(game.sfx.master_db<-5.0 and game.sfx.master_db>-7.0,"volume 50 is about -6 dB, got %f"%game.sfx.master_db)

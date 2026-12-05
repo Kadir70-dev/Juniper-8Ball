@@ -73,6 +73,8 @@ var reward: Dictionary = {}
 var shot_clock = CLOCK
 var visit_pots = 0
 var prev_place = Vector2.ZERO
+var tour_round = -1   # tournament round being played (0-based), -1 = not in a tournament
+var tour_done = false # the tournament ended with this result (champion or knocked out)
 var coach = -1   # first-match coach mark step (menu.gd), -1 = not showing
 var best_visit = 0
 
@@ -129,6 +131,7 @@ func note_text() -> String:
 
 func mode_text() -> String:
 	if is_online(): return T("online")
+	if tour_round>=0: return T("tournament")+" · "+T("tour_round")%[tour_round+1,profile.TOURNAMENT["rounds"]]
 	if practice: return T("practice")
 	return T("vs")+" · "+T("lv%d"%level) if cpu else T("two")
 
@@ -200,8 +203,17 @@ func cleared() -> bool:
 func start_match(mode:String,venue:String=""):
 	if online!=null and online.active and mode!="online": online.close()
 	venue_id=""
+	tour_round=-1
+	tour_done=false
 	practice=(mode=="practice")
-	cpu=(mode=="cpu")
+	cpu=(mode=="cpu" or mode=="tour")
+	if mode=="tour":
+		if not profile.enter_tournament():
+			menu.say(T("need_coins"))
+			return
+		tour_round=0
+		level=profile.TOURNAMENT["levels"][0]
+		menu.say(T("entry_paid")%profile.TOURNAMENT["fee"])
 	if mode=="cpu" and venue!="":
 		if not profile.enter(venue):
 			menu.say(T("need_coins"))
@@ -256,11 +268,26 @@ func leave_match():
 	elif cpu and winner<0 and shots>0:
 		reward=profile.record_result(false,venue_id,best_visit)
 		venue_id=""
+		tour_round=-1
+	elif tour_round==0 and winner<0 and shots==0:
+		profile.refund_tournament()   # walked out before the first shot: the ticket comes back
+		tour_round=-1
 	screen="home"
 	reward={}
 	queue_redraw()
 
 func rematch():
+	if tour_round>=0:
+		if winner==0 and not tour_done:
+			tour_round+=1
+			level=profile.TOURNAMENT["levels"][tour_round]
+			reset_game()
+		else:
+			tour_round=-1
+			tour_done=false
+			screen="home"
+			reward={}
+		return
 	if venue_id!="" and not profile.enter(venue_id):
 		menu.say(T("need_coins"))
 		screen="home"
@@ -271,6 +298,15 @@ func rematch():
 func finish_match():
 	if not cpu or practice or is_online(): return
 	reward=profile.record_result(winner==0,venue_id,best_visit)
+	if tour_round>=0:
+		if winner!=0: tour_done=true
+		elif tour_round>=profile.TOURNAMENT["rounds"]-1:
+			tour_done=true
+			var champ=profile.finish_tournament()
+			reward["coins"]+=champ["coins"]
+			reward["xp"]+=champ["xp"]
+			reward["ach"]+=champ["ach"]
+			reward["level"]=profile.level()
 	for a in reward["ach"]: menu.say(T("ach_unlocked")%T("ach_"+a))
 
 func reset_game():
@@ -648,7 +684,7 @@ func click(p:Vector2):
 	elif p.y<56 and p.x>395 and p.x<=485:
 		if sfx!=null: sfx.ui()
 		set_lang(I18N.LANGS[(I18N.LANGS.find(lang)+1)%I18N.LANGS.size()])
-	elif p.y<56 and p.x>485 and shots==0 and venue_id=="":
+	elif p.y<56 and p.x>485 and shots==0 and venue_id=="" and tour_round<0:
 		if sfx!=null: sfx.ui()
 		# Two players, Practice, then the four computer levels.
 		if is_online():
@@ -850,7 +886,10 @@ func _draw():
 			label(Vector2(290,265),T("done"),16,GOLD,460,true)
 			label(Vector2(290,314),T("wins")%player(winner),32,INK,460,true)
 			panel(Rect2(400,335,240,59),GOLD,8)
-			label(Vector2(400,373),T("rematch"),22,Color("#182820"),240,true)
+			var again=T("rematch")
+			if tour_round>=0: again=T("tour_next") if (winner==0 and not tour_done) else T("menu")
+			label(Vector2(400,373),again,22,Color("#182820"),240,true)
+			if tour_round>=0 and tour_done: label(Vector2(290,205),T("tour_champion") if winner==0 else T("tour_out"),22,GOLD,460,true)
 			menu.draw_reward()
 			if is_online():
 				var wait=T("rematch_wait") if online.rematch_me else (T("opp_rematch") if online.rematch_peer else "")

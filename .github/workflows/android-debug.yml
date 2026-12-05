@@ -82,7 +82,7 @@ jobs:
           # Online play needs the INTERNET permission, the Online scripts and the lobby strings in the package.
           "$bt/aapt2" dump permissions juniper-debug.apk 2> /dev/null | tee permissions.txt
           grep -q 'android.permission.INTERNET' permissions.txt
-          for f in online online_ui pb sfx fx; do grep -q "assets/$f.gdc" apk-list.txt; done
+          for f in online online_ui pb sfx fx menu profile aimguide i18n_menu; do grep -q "assets/$f.gdc" apk-list.txt; done
           # Sound effects are read as raw files, so every WAV must be packaged next to the scripts.
           test "$(grep -c 'assets/audio/.*\.wav$' apk-list.txt)" -ge 26
           unzip -p juniper-debug.apk assets/i18n.gdc | tail -c +13 | zstd -dc > i18n-from-apk.bin
