@@ -60,12 +60,12 @@ Sources (accessed 2026-12-06):
 | Daily rewards | S1 ("free rewards") | 7-day ladder | done | `profile_test.gd` |
 | Daily missions | S1, S6 | Three a day, virtual rewards | done | `profile_test.gd` missions checks |
 | Season pass (free + premium lanes) | S6 | Not built | missing (a free lane is acceptable; premium needs approval) | backlog B6 |
-| Leagues / weekly leaderboards | S9, S8 | Server `/leaderboard` (Elo, global/regional); no client screen | partial | `api` tests with Postgres |
+| Leagues / weekly leaderboards | S9, S8 | Global and regional Elo leaderboards with a client screen (no weekly leagues) | partial | account-proof |
 | Clubs, chat, gifts | S9 | Not built | missing | backlog B8 |
 | Quick chat phrases in match | S3 | Six fixed phrases, server rate limit, mute setting | done | `room/chat_test.go`, `chat_test.gd`, PROOF_CHAT=1 |
-| Friends, online status, challenge permissions | S3 | Not built | missing | backlog B8 |
-| Accounts (guest + linked login) | S3 | Device-secret accounts, signed tokens (server); no client login UI | partial | `account` tests |
-| Ads, targeted-ads consent | S3 | Not built | missing (sandbox only, needs approval) | G6 |
+| Friends, online status, challenge permissions | S3 | Friend codes, requests, presence, invitations to private 8/9-ball rooms (no permission settings) | done | friends API test, account-proof |
+| Accounts (guest + linked login) | S3 | Device-secret accounts with client UI, logout revocation (no third-party login) | done | account-proof |
+| Ads, targeted-ads consent | S3 | Test provider only (debug, off by default, personalisation off) | test mode | monetize_test.gd |
 | Piggy bank, surprise boxes, random items | S9, app-store | Not built | out (random paid items) | — |
 
 ## Settings (reference list S3 vs Juniper)
