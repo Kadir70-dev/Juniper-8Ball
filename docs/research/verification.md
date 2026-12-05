@@ -1,4 +1,4 @@
-# Verification and gate tracker (G7/G8) — cycle of 2026-12-06
+# Verification and gate tracker (G7/G8) — cycles 1 and 2 of 2026-12-06
 
 Environment: Anthropic cloud workspace, Linux x86-64, Godot 4.7.2 (sha512-checked), g++ 13, Go 1.27.4 (conda-forge;
 go.mod asks for 1.26.0), PostgreSQL 16 (local), Xvfb, Zig 0.17.1 (PyPI ziglang), qemu-aarch64-static 8.2.2,
@@ -28,6 +28,23 @@ throwaway keystore (not for distribution). Not committed (gitignored); delivered
 unreachable from this workspace). Touch feel, frame rate, haptics and audio balance on a device remain unverified.
 The Zig-built library has the same engine object as the qemu-tested one, but Android's loader accepting it is shown
 only by ELF inspection, not by a run.
+
+## Cycle 2 evidence (final code, commit 78445b1)
+
+| Check | Result |
+| --- | --- |
+| Native physics, ASan/UBSan | pass, digest 9385aa2e0f1c1817 |
+| `scripts/check-offline.sh` | exit 0; protobuf 23 decoded / 7 encoded; chat, missions, 9-ball fixtures 0 failures; 8-ball rack 17 shots; 9-ball rack 26 shots |
+| `scripts/check-server.sh` | exit 0 |
+| `go test -race ./...` with PostgreSQL 16 | all packages ok (an earlier run failed only because the local database had stopped: connection refused; restarted and re-run) |
+| `quickmatch-proof.sh` (8-ball) | RESULT PASS, 15 shots |
+| `PROOF_GAME=9 PROOF_CHAT=1 quickmatch-proof.sh` | RESULT PASS, 14 shots, balls 1–9 potted in order, chat phrase received by both windows |
+| `online-ui-proof.sh` | RESULT PASS (11 checks) |
+| `scripts/check-android-zig.sh` / `QEMU=1 scripts/measure-physics.sh` | arm64 trace and measurement CSV identical to x86-64 |
+| APK | `juniper-debug.apk` 30,069,802 bytes, sha256 `d152f4cda87be127026418ed49765202b2f0b34ceb3fa71d198f8bfe189ea840`, v2+v3 verified, all scripts, 26 WAVs, INTERNET, sim tag 10 |
+
+Gate changes: G4 adds online 9-ball, quick chat, missions, tutorial replay; G2 has a reproducible Juniper harness but
+still no reference measurements; G7 multiplayer evidence now includes online 9-ball and chat; G8 push still blocked.
 
 ## Gate tracker
 

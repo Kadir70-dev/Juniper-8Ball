@@ -24,7 +24,7 @@ Sources (accessed 2026-12-06):
 | Feature (reference) | Source | Juniper | Status | Evidence |
 | --- | --- | --- | --- | --- |
 | 1-on-1 8-ball online | S1 | Private rooms, quick match, authoritative Go server | done | `scripts/quickmatch-proof.sh` PASS (2026-12-06), `go test -race ./room` |
-| 9-ball (lowest ball first, 9 wins) | S1, S2 | Offline vs computer and two players (this cycle) | partial (no online yet) | `tests/nine_vectors.json` 22 cases, Go + Godot; full CPU rack in `client/nine_test.gd` |
+| 9-ball (lowest ball first, 9 wins) | S1, S2 | Offline (vs computer, two players) and authoritative online incl. quick match | done | `tests/nine_vectors.json` 22 cases; `room/nine_test.go`; PROOF_GAME=9 quickmatch-proof PASS |
 | 9-ball called pocket | S2 | Not modelled (house rule: no call) | missing (deliberate) | `server/game/nine.go` header |
 | No Guidelines tables | S1, S8 | Settings → Aim guide Off (per player, not per table) | partial | `menu_test.gd` guide cycle |
 | Tournaments | S1 | 3-round knockout vs computer, free entry, coin prize | partial (offline only) | `menu_test.gd`, `profile_test.gd` |
@@ -58,11 +58,11 @@ Sources (accessed 2026-12-06):
 | Cue shop (cosmetic) | S7 | Cue and cloth cosmetics bought with earned coins | done | `profile_test.gd` |
 | Cue stats Force/Aim/Spin/Time, Collection Power | S7 | Not built | out (pay-to-win) | — |
 | Daily rewards | S1 ("free rewards") | 7-day ladder | done | `profile_test.gd` |
-| Daily missions | S1, S6 | Not built | missing | backlog B5 |
+| Daily missions | S1, S6 | Three a day, virtual rewards | done | `profile_test.gd` missions checks |
 | Season pass (free + premium lanes) | S6 | Not built | missing (a free lane is acceptable; premium needs approval) | backlog B6 |
 | Leagues / weekly leaderboards | S9, S8 | Server `/leaderboard` (Elo, global/regional); no client screen | partial | `api` tests with Postgres |
 | Clubs, chat, gifts | S9 | Not built | missing | backlog B8 |
-| Quick chat phrases in match | S3 | Not built | missing | backlog B7 |
+| Quick chat phrases in match | S3 | Six fixed phrases, server rate limit, mute setting | done | `room/chat_test.go`, `chat_test.gd`, PROOF_CHAT=1 |
 | Friends, online status, challenge permissions | S3 | Not built | missing | backlog B8 |
 | Accounts (guest + linked login) | S3 | Device-secret accounts, signed tokens (server); no client login UI | partial | `account` tests |
 | Ads, targeted-ads consent | S3 | Not built | missing (sandbox only, needs approval) | G6 |
@@ -71,8 +71,8 @@ Sources (accessed 2026-12-06):
 ## Settings (reference list S3 vs Juniper)
 
 Language ✔, sound ✔ (plus volume), vibration ✔, guideline toggle ✔ (Full/Short/Off, all modes), cue sensitivity ✔
-(this cycle), tutorial replay — partial (coach marks run once; reset progress replays), power bar location /
-orientation / type ✗, tap to aim ✗, tap to shoot ✗, aiming wheel ✗, chat options ✗ (no chat), friend permissions ✗
+(this cycle), tutorial replay ✔ (Settings → Replay tutorial), power bar location /
+orientation / type ✗, tap to aim ✗, tap to shoot ✗, aiming wheel ✗, chat on/off ✔ (no chat order setting), friend permissions ✗
 (no friends), reduced motion ✔ (Juniper only).
 
 ## Rules differences recorded on purpose
