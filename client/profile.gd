@@ -17,12 +17,17 @@ const CUES = [
 	{"id":"ash","price":300,"level":2,"color":"#c9c4b4","tip":"#7fb88a"},
 	{"id":"ruby","price":900,"level":4,"color":"#bc4544","tip":"#f2ecdc"},
 	{"id":"night","price":2200,"level":7,"color":"#3a4a6a","tip":"#e6bb77"},
-	{"id":"gold","price":6000,"level":10,"color":"#e6bb77","tip":"#ffffff"}]
+	{"id":"gold","price":6000,"level":10,"color":"#e6bb77","tip":"#ffffff"},
+	{"id":"jade","price":1400,"level":5,"color":"#4f9a7a","tip":"#e8f0e0"},
+	{"id":"ember","price":3200,"level":8,"color":"#c4642f","tip":"#2b1a12"},
+	{"id":"aurora","price":8000,"level":12,"color":"#7b6fc4","tip":"#9be3d0"}]
 const CLOTHS = [
 	{"id":"green","price":0,"level":1,"color":"#237963"},
 	{"id":"blue","price":400,"level":2,"color":"#2a6f8f"},
 	{"id":"red","price":800,"level":5,"color":"#8f3a3a"},
-	{"id":"charcoal","price":1500,"level":8,"color":"#3b4a47"}]
+	{"id":"charcoal","price":1500,"level":8,"color":"#3b4a47"},
+	{"id":"teal","price":1100,"level":4,"color":"#1f7d80"},
+	{"id":"plum","price":2600,"level":9,"color":"#5e3b5c"}]
 const ACHIEVEMENTS = [
 	{"id":"first_win","coins":50},{"id":"win3","coins":100},{"id":"play10","coins":100},
 	{"id":"break_pot","coins":50},{"id":"streak3","coins":150},{"id":"run_table","coins":200},{"id":"level5","coins":250},{"id":"champion","coins":300}]
@@ -272,6 +277,10 @@ func cue_tip() -> Color:
 func cloth_color() -> Color:
 	for c in CLOTHS: if c["id"]==d["cloth"]: return Color(c["color"])
 	return Color(CLOTHS[0]["color"])
+
+# Collection progress shown in the shop: cosmetics owned out of all there are (cues and cloths together).
+func collection() -> Vector2i:
+	return Vector2i(d["owned_cues"].size()+d["owned_cloths"].size(),CUES.size()+CLOTHS.size())
 
 func win_rate() -> float:
 	return 0.0 if d["played"]==0 else float(d["wins"])/float(d["played"])

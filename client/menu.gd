@@ -394,6 +394,12 @@ func draw_shop():
 	var pr=game.profile
 	button(Rect2(58,160,200,44),T("cues"),func(): tab="cue",tab=="cue",true,18)
 	button(Rect2(268,160,200,44),T("cloths"),func(): tab="cloth",tab=="cloth",true,18)
+	var col=pr.collection()
+	game.label(Vector2(490,190),T("collection")%[col.x,col.y],16,GOLD,200)
+	if game.monetize!=null and game.monetize.enabled and game.monetize.available():
+		button(Rect2(58,560,300,40),T("test_ad")%game.monetize.PLACEMENTS["shop_bonus"],func():
+			var c=game.monetize.rewarded("shop_bonus",pr,today())
+			if c>0: say(T("coins_gain")%c),false,true,15)
 	var list=pr.CUES if tab=="cue" else pr.CLOTHS
 	var owned=pr.d["owned_cues"] if tab=="cue" else pr.d["owned_cloths"]
 	for i in list.size():
@@ -490,6 +496,8 @@ func draw_settings():
 	button(Rect2(660,b.call(6),226,38),T("on") if pr.d["chat"] else T("off"),func(): toggle_setting("chat"),pr.d["chat"],true,18)
 	button(Rect2(58,580,300,44),T("reset_progress"),reset_progress,false,true,16)
 	button(Rect2(372,580,300,44),T("replay_tutorial"),replay_tutorial,false,true,16)
+	if game.monetize.available():   # debug builds only: the test provider never exists in a release build
+		button(Rect2(686,580,296,44),T("test_ads")+": "+(T("on") if game.monetize.enabled else T("off")),func(): game.monetize.enabled=not game.monetize.enabled,game.monetize.enabled,true,16)
 	game.label(Vector2(58,656),T("virtual"),14,MUTE,900)
 
 # ---- first-match coach marks -----------------------------------------------------------------------------------------------
