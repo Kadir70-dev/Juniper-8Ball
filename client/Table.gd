@@ -9,6 +9,7 @@ const AIMGUIDE = preload("res://aimguide.gd")
 const PROFILE = preload("res://profile.gd")
 const MENU = preload("res://menu.gd")
 const NINE = preload("res://nine.gd")
+const ACCOUNT = preload("res://account.gd")
 const CLOCK = 30.0   # seconds to take a shot in a venue match
 const SETTINGS = "user://settings.cfg"
 const REPLAY_EXPECTED = "9385aa2e0f1c1817"  # digest for simulation version REPLAY_VERSION; update with every replay-affecting change
@@ -66,6 +67,7 @@ var help = false
 var old_first = -1
 var rack_confirm = false
 var font: Font = ThemeDB.fallback_font
+var account = null  # online account and leaderboards (account.gd)
 var online = null   # online play (online_ui.gd); null until the scene is ready
 var profile = null  # local progression (profile.gd)
 var menu = null     # home, venue, profile and shop screens (menu.gd)
@@ -170,6 +172,8 @@ func _ready():
 	fx=FX.new()
 	fx.reduced=OS.get_environment("JUNIPER_REDUCED_MOTION")!=""
 	reset_game()
+	account=ACCOUNT.new()
+	add_child(account)
 	online=ONLINE_UI.new(self)
 	profile=PROFILE.new()
 	menu=MENU.new(self)

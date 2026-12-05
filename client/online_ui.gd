@@ -189,6 +189,10 @@ func connect_to(code:String):
 	if f:
 		f.store_string(url)
 		f.close()
+	if t.account!=null and t.account.signed_up():
+		t.account.base=t.account.http_base(url)
+		if t.account.token=="": await t.account.login()
+		net.auth_token=t.account.token
 	net.create_or_join(url,code,"Player",game)
 	screen="waiting"
 	refresh()

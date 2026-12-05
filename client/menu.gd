@@ -51,7 +51,11 @@ func header(title:String, back:bool):
 	game.label(Vector2(58,50),"JUNIPER   /   BILLIARD CLUB",18,GOLD)
 	game.draw_line(Vector2(55,66),Vector2(985,66),Color("#42554d"))
 	game.label(Vector2(58,118),title,34,INK,600)
-	if back: button(Rect2(820,86,165,44),"‹ "+T("back"),func(): game.screen="home",false,true,18)
+	if back: button(Rect2(820,86,165,44),"‹ "+T("back"),go_home,false,true,18)
+
+func go_home():
+	game.screen="home"
+	if name_edit!=null: name_edit.visible=false
 
 func wallet(x:float, y:float):
 	var pr=game.profile
@@ -72,6 +76,8 @@ func draw():
 		"shop": draw_shop()
 		"settings": draw_settings()
 		"missions": draw_missions()
+		"account": draw_account()
+		"leaders": draw_leaders()
 	if toast!="":
 		game.panel(Rect2(270,622,500,44),Color("#0b1514"),10)
 		game.label(Vector2(270,650),toast,17,GOLD,480,true)
@@ -119,6 +125,106 @@ func draw_home():
 	if avail: button(Rect2(x+740,486,160,64),T("claim")+" +%d"%pr.DAILY[next_day-1],claim_daily,true,true,18)
 	else: game.label(Vector2(x+740,524),T("come_back"),16,MUTE,150,true)
 	game.label(Vector2(58,610),T("virtual"),14,MUTE,900)
+
+# ---- online account and leaderboards (account.gd does the HTTP; these screens only draw and dispatch) -----------------------
+var name_edit: LineEdit = null
+var region_i = 1
+
+func acc():
+	var a=game.account
+	a.base=a.http_base(game.online.normalize_url(game.online.server_edit.text) if game.online!=null else "")
+	return a
+
+func show_name_edit(on:bool):
+	if name_edit==null:
+		name_edit=LineEdit.new()
+		name_edit.add_theme_font_override("font",game.font)
+		name_edit.add_theme_font_size_override("font_size",20)
+		name_edit.max_length=24
+		name_edit.position=Vector2(250,236)
+		name_edit.size=Vector2(330,44)
+		name_edit.placeholder_text="Name"
+		game.add_child(name_edit)
+	name_edit.visible=on
+
+func open_account():
+	game.screen="account"
+	var a=acc()
+	show_name_edit(not a.signed_up())
+	if a.signed_up():
+		await a.refresh_me()
+		game.queue_redraw()
+
+func do_register():
+	var a=acc()
+	var n=name_edit.text.strip_edges() if name_edit!=null else ""
+	if await a.register_account(n,a.REGIONS[region_i]):
+		show_name_edit(false)
+		say(T("acc_welcome")%a.player_name)
+	game.queue_redraw()
+
+func sign_out():
+	game.account.forget()
+	show_name_edit(true)
+
+func open_leaders(reg:String=""):
+	show_name_edit(false)
+	game.screen="leaders"
+	await acc().load_board(reg)
+	game.queue_redraw()
+
+func acc_status(a) -> String:
+	if a.status=="busy": return T("acc_busy")
+	if a.status.begins_with("acc_"): return T(a.status)
+	return ""
+
+func cycle_region():
+	region_i=1+(region_i%(game.account.REGIONS.size()-1))
+
+func draw_account():
+	header(T("account"),true)
+	var a=game.account
+	game.panel(Rect2(58,160,924,330),CARD,14)
+	if not a.signed_up():
+		game.label(Vector2(80,200),T("acc_none"),17,MUTE,860)
+		game.label(Vector2(80,266),T("acc_name_label"),18,INK,160)
+		game.label(Vector2(80,330),T("acc_region"),18,INK,160)
+		button(Rect2(250,304,170,40),a.REGIONS[region_i].to_upper(),cycle_region,false,true,18)
+		button(Rect2(250,380,330,52),T("acc_register"),do_register,true,a.status!="busy",20)
+	else:
+		var m=a.me
+		game.label(Vector2(80,210),str(m.get("name",a.player_name)),30,GOLD,500)
+		game.label(Vector2(80,244),T("acc_region")+": "+str(m.get("region",a.region)).to_upper()+"   ·   ID "+a.id.substr(0,8),15,MUTE,600)
+		var stats=[["acc_rating",m.get("rating","–")],["acc_games",m.get("games","–")],["wins_l",m.get("wins","–")],["losses_l",m.get("losses","–")]]
+		for i in stats.size():
+			var x=80+i*220
+			game.label(Vector2(x,300),T(stats[i][0]),15,MUTE,200)
+			game.label(Vector2(x,340),str(stats[i][1]),30,INK,200)
+		button(Rect2(80,400,220,48),T("leaderboard"),open_leaders,true,true,18)
+		button(Rect2(320,400,220,48),T("acc_signout"),sign_out,false,true,18)
+	game.label(Vector2(80,470),acc_status(a),16,GOLD,860)
+	game.label(Vector2(58,560),T("acc_note"),14,MUTE,920)
+
+func draw_leaders():
+	header(T("leaderboard"),true)
+	var a=game.account
+	var i=0
+	for r in a.REGIONS:
+		var reg=r
+		button(Rect2(58+i*116,150,108,38),T("lb_global") if r=="" else r.to_upper(),func(): open_leaders(reg),a.board_region==r,true,15)
+		i+=1
+	game.panel(Rect2(58,200,924,410),CARD,14)
+	for j in mini(a.board.size(),12):
+		var row=a.board[j]
+		var y=236+j*31
+		var mine=str(row.get("id",""))==a.id and a.id!=""
+		var c=GOLD if mine else INK
+		game.label(Vector2(80,y),str(row.get("pos",j+1)),17,c,50)
+		game.label(Vector2(140,y),str(row.get("name","")),17,c,420)
+		game.label(Vector2(600,y),str(row.get("region","")).to_upper(),15,MUTE,60)
+		game.label(Vector2(700,y),str(row.get("rating","")),17,c,100)
+		game.label(Vector2(820,y),T("acc_games_n")%int(row.get("games",0)),15,MUTE,140)
+	if a.board.is_empty(): game.label(Vector2(80,260),acc_status(a) if acc_status(a)!="" else T("lb_empty"),17,MUTE,860)
 
 func open_missions():
 	game.profile.refresh_missions(today())
@@ -200,6 +306,8 @@ func draw_profile():
 		game.draw_circle(Vector2(674,y+21),9,GOLD if got else Color("#31463f"),true,-1,true)
 		game.label(Vector2(692,y+27),T("ach_"+a["id"]),16,INK if got else MUTE,200)
 		game.label(Vector2(895,y+27),"+%d"%a["coins"],15,GOLD if got else MUTE,80)
+	button(Rect2(650,560,160,44),T("account"),open_account,false,true,17)
+	button(Rect2(822,560,160,44),T("leaderboard"),open_leaders,false,true,17)
 	game.label(Vector2(58,610),T("virtual"),14,MUTE,900)
 
 func draw_shop():
