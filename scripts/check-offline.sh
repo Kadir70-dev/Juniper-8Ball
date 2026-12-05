@@ -41,6 +41,8 @@ run_scene menu_test.gd 'Menu and progression fixture failures: 0'
 run_scene aimguide_test.gd 'Aim guide fixture failures: 0'
 run_scene fx_test.gd 'Sound and feedback fixture failures: 0'
 run_scene match_test.gd 'Rack completed from break'
+# 9-ball runs after the 8-ball match: scenes share one user-data folder, so it must not change what earlier scenes see.
+NINE_VECTORS="$PWD/tests/nine_vectors.json" run_scene nine_test.gd '9-ball fixture failures: 0'
 run_scene replay_test.gd 'Replay digest '
 native=$(grep -o 'digest=[0-9a-f]*' "$tmp/native.log" | head -1 | cut -d= -f2)
 godot_digest=$(grep -o 'Replay digest [0-9a-f]*' "$tmp/log" | awk '{print $3}')

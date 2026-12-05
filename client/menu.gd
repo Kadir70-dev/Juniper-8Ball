@@ -131,7 +131,9 @@ func draw_venues():
 		var label=T("lock_level")%v["level"] if locked else (T("need_coins") if not ok else T("play"))
 		var id=v["id"]
 		button(Rect2(r.position.x+288,r.position.y+60,150,44),label,func(): game.start_match("cpu",id),true,ok,16)
-	button(Rect2(58,440,924,60),T("free_play"),func(): game.start_match("cpu"),false,true,22)
+	button(Rect2(58,440,450,60),T("free_play"),func(): game.start_match("cpu"),false,true,22)
+	button(Rect2(520,440,226,60),T("nine_cpu"),func(): game.start_match("cpu","",9),false,true,17)
+	button(Rect2(756,440,226,60),T("nine_two"),func(): game.start_match("two","",9),false,true,17)
 	var tr=pr.TOURNAMENT
 	var tok=pr.can_enter_tournament()
 	game.panel(Rect2(58,512,924,86),CARD,14)

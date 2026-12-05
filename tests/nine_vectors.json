@@ -1,0 +1,480 @@
+{
+ "version": 1,
+ "description": "Shared 9-ball rulings: server/game/nine_test.go and client/nine_test.gd must agree with every case. holes maps a ball to its pocket after the shot; balls not listed are on the table. 10-15 are not in a 9-ball rack and never listed.",
+ "cases": [
+  {
+   "name": "break pots a ball and keeps the table",
+   "opening": true,
+   "turn": 0,
+   "first": 1,
+   "rail": true,
+   "rails": 2,
+   "pots": [
+    3
+   ],
+   "holes": {
+    "3": 2
+   },
+   "expect": {
+    "turn": 0,
+    "hand": false,
+    "winner": -1,
+    "why": "",
+    "respot9": false
+   }
+  },
+  {
+   "name": "break sends four balls to rails without a pot",
+   "opening": true,
+   "turn": 0,
+   "first": 1,
+   "rail": true,
+   "rails": 4,
+   "pots": [],
+   "holes": {},
+   "expect": {
+    "turn": 1,
+    "hand": false,
+    "winner": -1,
+    "why": "",
+    "respot9": false
+   }
+  },
+  {
+   "name": "weak break is a foul",
+   "opening": true,
+   "turn": 0,
+   "first": 1,
+   "rail": true,
+   "rails": 2,
+   "pots": [],
+   "holes": {},
+   "expect": {
+    "turn": 1,
+    "hand": true,
+    "winner": -1,
+    "why": "break",
+    "respot9": false
+   }
+  },
+  {
+   "name": "9 on the break wins",
+   "opening": true,
+   "turn": 0,
+   "first": 1,
+   "rail": true,
+   "rails": 3,
+   "pots": [
+    9
+   ],
+   "holes": {
+    "9": 5
+   },
+   "expect": {
+    "turn": 0,
+    "hand": false,
+    "winner": 0,
+    "why": "",
+    "respot9": false
+   }
+  },
+  {
+   "name": "break that does not touch the 1 first",
+   "opening": true,
+   "turn": 0,
+   "first": 3,
+   "rail": true,
+   "rails": 4,
+   "pots": [],
+   "holes": {},
+   "expect": {
+    "turn": 1,
+    "hand": true,
+    "winner": -1,
+    "why": "first",
+    "respot9": false
+   }
+  },
+  {
+   "name": "scratch on the break",
+   "opening": true,
+   "turn": 0,
+   "first": 1,
+   "rail": true,
+   "rails": 4,
+   "pots": [
+    0,
+    2
+   ],
+   "holes": {
+    "0": 1,
+    "2": 3
+   },
+   "expect": {
+    "turn": 1,
+    "hand": true,
+    "winner": -1,
+    "why": "scratch",
+    "respot9": false
+   }
+  },
+  {
+   "name": "lowest ball first and a pot keeps the turn",
+   "opening": false,
+   "turn": 1,
+   "first": 2,
+   "rail": true,
+   "rails": 1,
+   "pots": [
+    2
+   ],
+   "holes": {
+    "1": 0,
+    "2": 3
+   },
+   "expect": {
+    "turn": 1,
+    "hand": false,
+    "winner": -1,
+    "why": "",
+    "respot9": false
+   }
+  },
+  {
+   "name": "wrong ball first is a foul even with a pot",
+   "opening": false,
+   "turn": 0,
+   "first": 4,
+   "rail": true,
+   "rails": 1,
+   "pots": [
+    4
+   ],
+   "holes": {
+    "1": 0,
+    "4": 3
+   },
+   "expect": {
+    "turn": 1,
+    "hand": true,
+    "winner": -1,
+    "why": "first",
+    "respot9": false
+   }
+  },
+  {
+   "name": "combination on the 9 wins",
+   "opening": false,
+   "turn": 0,
+   "first": 3,
+   "rail": true,
+   "rails": 1,
+   "pots": [
+    9
+   ],
+   "holes": {
+    "1": 0,
+    "2": 0,
+    "9": 4
+   },
+   "expect": {
+    "turn": 0,
+    "hand": false,
+    "winner": 0,
+    "why": "",
+    "respot9": false
+   }
+  },
+  {
+   "name": "9 potted on a wrong-first foul is respotted",
+   "opening": false,
+   "turn": 0,
+   "first": 5,
+   "rail": true,
+   "rails": 1,
+   "pots": [
+    9
+   ],
+   "holes": {
+    "1": 0,
+    "9": 2
+   },
+   "expect": {
+    "turn": 1,
+    "hand": true,
+    "winner": -1,
+    "why": "first",
+    "respot9": true
+   }
+  },
+  {
+   "name": "9 potted with a scratch is respotted",
+   "opening": false,
+   "turn": 0,
+   "first": 2,
+   "rail": true,
+   "rails": 1,
+   "pots": [
+    9,
+    0
+   ],
+   "holes": {
+    "1": 0,
+    "9": 3,
+    "0": 4
+   },
+   "expect": {
+    "turn": 1,
+    "hand": true,
+    "winner": -1,
+    "why": "scratch",
+    "respot9": true
+   }
+  },
+  {
+   "name": "contact without a rail or pot",
+   "opening": false,
+   "turn": 0,
+   "first": 2,
+   "rail": false,
+   "rails": 0,
+   "pots": [],
+   "holes": {
+    "1": 0
+   },
+   "expect": {
+    "turn": 1,
+    "hand": true,
+    "winner": -1,
+    "why": "rail",
+    "respot9": false
+   }
+  },
+  {
+   "name": "legal miss passes the turn without ball in hand",
+   "opening": false,
+   "turn": 0,
+   "first": 2,
+   "rail": true,
+   "rails": 1,
+   "pots": [],
+   "holes": {
+    "1": 0
+   },
+   "expect": {
+    "turn": 1,
+    "hand": false,
+    "winner": -1,
+    "why": "",
+    "respot9": false
+   }
+  },
+  {
+   "name": "no contact at all",
+   "opening": false,
+   "turn": 0,
+   "first": -1,
+   "rail": false,
+   "rails": 0,
+   "pots": [],
+   "holes": {
+    "1": 0
+   },
+   "expect": {
+    "turn": 1,
+    "hand": true,
+    "winner": -1,
+    "why": "first",
+    "respot9": false
+   }
+  },
+  {
+   "name": "lowest ball potted on this shot still counted as the ball on",
+   "opening": false,
+   "turn": 0,
+   "first": 1,
+   "rail": true,
+   "rails": 1,
+   "pots": [
+    1
+   ],
+   "holes": {
+    "1": 2
+   },
+   "expect": {
+    "turn": 0,
+    "hand": false,
+    "winner": -1,
+    "why": "",
+    "respot9": false
+   }
+  },
+  {
+   "name": "9 alone on the table potted wins",
+   "opening": false,
+   "turn": 1,
+   "first": 9,
+   "rail": true,
+   "rails": 0,
+   "pots": [
+    9
+   ],
+   "holes": {
+    "1": 0,
+    "2": 0,
+    "3": 0,
+    "4": 0,
+    "5": 0,
+    "6": 0,
+    "7": 0,
+    "8": 0,
+    "9": 0
+   },
+   "expect": {
+    "turn": 1,
+    "hand": false,
+    "winner": 1,
+    "why": "",
+    "respot9": false
+   }
+  },
+  {
+   "name": "9 alone on the table missed",
+   "opening": false,
+   "turn": 1,
+   "first": 9,
+   "rail": true,
+   "rails": 1,
+   "pots": [],
+   "holes": {
+    "1": 0,
+    "2": 0,
+    "3": 0,
+    "4": 0,
+    "5": 0,
+    "6": 0,
+    "7": 0,
+    "8": 0
+   },
+   "expect": {
+    "turn": 0,
+    "hand": false,
+    "winner": -1,
+    "why": "",
+    "respot9": false
+   }
+  },
+  {
+   "name": "hitting the 9 first while the 3 is lowest",
+   "opening": false,
+   "turn": 0,
+   "first": 9,
+   "rail": true,
+   "rails": 1,
+   "pots": [
+    9
+   ],
+   "holes": {
+    "1": 0,
+    "2": 0,
+    "9": 1
+   },
+   "expect": {
+    "turn": 1,
+    "hand": true,
+    "winner": -1,
+    "why": "first",
+    "respot9": true
+   }
+  },
+  {
+   "name": "player 2 fouls and player 1 gets ball in hand",
+   "opening": false,
+   "turn": 1,
+   "first": 4,
+   "rail": true,
+   "rails": 1,
+   "pots": [],
+   "holes": {},
+   "expect": {
+    "turn": 0,
+    "hand": true,
+    "winner": -1,
+    "why": "first",
+    "respot9": false
+   }
+  },
+  {
+   "name": "two balls in one legal shot",
+   "opening": false,
+   "turn": 0,
+   "first": 1,
+   "rail": true,
+   "rails": 2,
+   "pots": [
+    1,
+    5
+   ],
+   "holes": {
+    "1": 0,
+    "5": 2
+   },
+   "expect": {
+    "turn": 0,
+    "hand": false,
+    "winner": -1,
+    "why": "",
+    "respot9": false
+   }
+  },
+  {
+   "name": "balls potted on a foul stay down",
+   "opening": false,
+   "turn": 0,
+   "first": 2,
+   "rail": true,
+   "rails": 1,
+   "pots": [
+    2,
+    0
+   ],
+   "holes": {
+    "1": 0,
+    "2": 5,
+    "0": 3
+   },
+   "expect": {
+    "turn": 1,
+    "hand": true,
+    "winner": -1,
+    "why": "scratch",
+    "respot9": false
+   }
+  },
+  {
+   "name": "scratch while potting the lowest ball",
+   "opening": false,
+   "turn": 1,
+   "first": 3,
+   "rail": true,
+   "rails": 1,
+   "pots": [
+    3,
+    0
+   ],
+   "holes": {
+    "1": 0,
+    "2": 0,
+    "3": 2,
+    "0": 2
+   },
+   "expect": {
+    "turn": 0,
+    "hand": true,
+    "winner": -1,
+    "why": "scratch",
+    "respot9": false
+   }
+  }
+ ]
+}

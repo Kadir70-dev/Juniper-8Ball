@@ -8,6 +8,7 @@ const FX = preload("res://fx.gd")
 const AIMGUIDE = preload("res://aimguide.gd")
 const PROFILE = preload("res://profile.gd")
 const MENU = preload("res://menu.gd")
+const NINE = preload("res://nine.gd")
 const CLOCK = 30.0   # seconds to take a shot in a venue match
 const SETTINGS = "user://settings.cfg"
 const REPLAY_EXPECTED = "9385aa2e0f1c1817"  # digest for simulation version REPLAY_VERSION; update with every replay-affecting change
@@ -69,6 +70,7 @@ var profile = null  # local progression (profile.gd)
 var menu = null     # home, venue, profile and shop screens (menu.gd)
 var screen = "table"   # "home", "venues", "profile", "shop" or "table"
 var venue_id = ""   # the venue of the current computer match ("" = free play, practice, two players, online)
+var game_type = 8   # 8 = 8-ball (every mode), 9 = 9-ball (offline free play against the computer or two players)
 var reward: Dictionary = {}
 var shot_clock = CLOCK
 var visit_pots = 0
@@ -133,7 +135,8 @@ func mode_text() -> String:
 	if is_online(): return T("online")
 	if tour_round>=0: return T("tournament")+" · "+T("tour_round")%[tour_round+1,profile.TOURNAMENT["rounds"]]
 	if practice: return T("practice")
-	return T("vs")+" · "+T("lv%d"%level) if cpu else T("two")
+	var base=T("vs")+" · "+T("lv%d"%level) if cpu else T("two")
+	return T("mode_nine")+" · "+base if game_type==9 else base
 
 func set_lang(code:String):
 	lang=code
@@ -200,9 +203,10 @@ func cleared() -> bool:
 
 # ---- menu flow, venue matches, shot clock and rewards ---------------------------------------------------------------------
 # mode: "practice", "two", "cpu" (venue "" = free play) or "online".
-func start_match(mode:String,venue:String=""):
+func start_match(mode:String,venue:String="",type:int=8):
 	if online!=null and online.active and mode!="online": online.close()
 	venue_id=""
+	game_type=type if (type==9 and venue=="" and (mode=="cpu" or mode=="two")) else 8
 	tour_round=-1
 	tour_done=false
 	practice=(mode=="practice")
@@ -309,6 +313,7 @@ func finish_match():
 
 func reset_game():
 	engine.call(0)
+	if game_type==9: rack_nine()
 	turn=0
 	groups=[0,0]
 	opening=true
@@ -326,7 +331,59 @@ func reset_game():
 	shot_clock=CLOCK
 	visit_pots=0
 	best_visit=0
-	say([["intro",0]])
+	say([["nine_intro",-1]] if game_type==9 else [["intro",0]])
+	queue_redraw()
+
+# 9-ball: balls 10-15 leave the table (the engine reports them in pocket 0; the 9-ball rules never look past the 9) and
+# balls 1-9 form a diamond with the 1 on the foot spot. Uses the engine's set/remove hooks, so the physics is unchanged.
+func rack_nine():
+	for i in range(NINE.BALLS+1,16): engine.call(7,i)
+	var spots=NINE.rack_positions()
+	for b in spots: engine.call(6,b,spots[b].x,spots[b].y)
+
+func respot_nine():
+	var occupied=[]
+	for i in 16:
+		if i!=9 and read(2,i)<0: occupied.append(pos(i))
+	var spot=NINE.respot_spot(occupied)
+	if spot.x>=0: engine.call(6,9,spot.x,spot.y)
+
+func nine_ball_on() -> int:
+	var hole=[]
+	for i in 16: hole.append(int(read(2,i)))
+	return NINE.lowest([],hole)
+
+func resolve_nine():
+	var turn_before=turn
+	var hole=[]
+	for i in 16: hole.append(int(read(2,i)))
+	var s={"turn":turn,"opening":opening,"hand":hand,"winner":winner}
+	var o=NINE.resolve(s,{"first":int(read(4)),"rail":read(5)!=0,"rails":int(read(6)),"pots":pots,"hole":hole})
+	turn=s["turn"]
+	opening=s["opening"]
+	called=-1
+	spin=0
+	vert=0
+	shot_clock=CLOCK
+	if s["winner"]>=0:
+		winner=s["winner"]
+		say([["wins_rack",winner]])
+		finish_match()
+		outcome_fx(false,false)
+		queue_redraw()
+		return
+	hand=s["hand"]
+	if o["respot9"]: respot_nine()
+	if turn_before==0 and o["keep"]:
+		visit_pots+=pots.size()
+		best_visit=maxi(best_visit,visit_pots)
+	if turn!=turn_before: visit_pots=0
+	if o["foul"]:
+		say([["foul_"+o["why"],-1],["foul_tail",turn]]+([["nine_respot",-1]] if o["respot9"] else [])," · ")
+	else:
+		say([["continues" if o["keep"] else "to_shoot",turn]])
+	outcome_fx(o["foul"],turn!=turn_before)
+	cpu_delay=.55
 	queue_redraw()
 
 func shoot():
@@ -442,6 +499,9 @@ func resolve_shot():
 	if cpu and not practice and turn==0:
 		profile.record_pot(pots.size()-(1 if scratch else 0))
 		if opening and made: for a in profile.record_break_pot(): menu.say(T("ach_unlocked")%T("ach_"+a))
+	if game_type==9:
+		resolve_nine()
+		return
 	var wrong=first<1
 	if not opening and first>0:
 		wrong=(first!=8 if on_black else (first==8 or (groups[turn]!=0 and kind(first)!=groups[turn])))
@@ -572,8 +632,12 @@ func choose_shot():
 	var target_ball=0
 	var black=cleared()
 	var options=[]
+	var ball_on=nine_ball_on() if game_type==9 else -1
 	for i in range(1,16):
-		if read(2,i)>=0 or ((i==8)!=black) or (not black and groups[turn]!=0 and groups[turn]!=kind(i)): continue
+		if read(2,i)>=0: continue
+		if game_type==9:
+			if i!=ball_on: continue   # 9-ball: only the lowest ball is a legal first contact
+		elif ((i==8)!=black) or (not black and groups[turn]!=0 and groups[turn]!=kind(i)): continue
 		var ball=pos(i)
 		for h in 6:
 			var direction=ball.direction_to(HOLES[h])
@@ -682,7 +746,7 @@ func click(p:Vector2):
 	elif p.y<56 and p.x>395 and p.x<=485:
 		if sfx!=null: sfx.ui()
 		set_lang(I18N.LANGS[(I18N.LANGS.find(lang)+1)%I18N.LANGS.size()])
-	elif p.y<56 and p.x>485 and shots==0 and venue_id=="" and tour_round<0:
+	elif p.y<56 and p.x>485 and shots==0 and venue_id=="" and tour_round<0 and game_type==8:
 		if sfx!=null: sfx.ui()
 		# Two players, Practice, then the four computer levels.
 		if is_online():
@@ -791,6 +855,12 @@ func _draw():
 			var frac=clock_fraction(i)
 			if frac>=0.0:
 				draw_line(Vector2(x,114),Vector2(x+150*frac,114),Color("#d9634e") if frac<=0.18 else Color("#7fb88a"),3)
+		if game_type==9:
+			if turn==i and winner<0:
+				var on=nine_ball_on()
+				label(Vector2(x+160,98),T("ball_on")%on,14,GOLD,90)
+				if on>0: draw_ball(on,Vector2(x+268,92))
+			continue
 		var group=T(["open","solids","stripes"][groups[i]])
 		label(Vector2(x+160,98),group,14,MUTE,68)
 		if groups[i]:
