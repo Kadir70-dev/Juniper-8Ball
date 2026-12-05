@@ -233,7 +233,8 @@ static func decode(b:PackedByteArray) -> Dictionary:
 		if f[0]==1 and f[1]==0:
 			version=f[2]
 		elif f[0]>=10 and f[1]==2:
-			m=decode_body(f[0],f[2])
+			var body=decode_body(f[0],f[2])
+			if not body.is_empty(): m=body   # a later known body replaces an earlier one; an unknown future body is ignored
 	if version!=VERSION: return {"t":"badversion","version":version}
 	return m
 

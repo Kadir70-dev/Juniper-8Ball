@@ -435,7 +435,14 @@ func UnmarshalPB(b []byte) (Msg, error) {
 		}
 		if n >= 10 && t == protowire.BytesType {
 			haveBody = true
-			return decBody(&m, n, bs)
+			// The body is a oneof: a later known body replaces an earlier one entirely and never merges with it (found by
+			// fuzzing); an unknown future body number leaves the message alone (forward compatibility).
+			var next Msg
+			err := decBody(&next, n, bs)
+			if next.T != "" {
+				m = next
+			}
+			return err
 		}
 		return nil // unknown fields are ignored for forward compatibility
 	})
