@@ -1,0 +1,56 @@
+id,scenario,input,metric,value,unit
+P1,straight draw gap 0.25 BD,power 0.15,cue travel after contact,-1.239,BD
+P1,straight draw gap 0.25 BD,power 0.15,object travel,5.924,BD
+P1,straight draw gap 0.25 BD,power 0.20,cue travel after contact,-2.545,BD
+P1,straight draw gap 0.25 BD,power 0.20,object travel,10.865,BD
+P1,straight draw gap 0.25 BD,power 0.25,cue travel after contact,-4.202,BD
+P1,straight draw gap 0.25 BD,power 0.25,object travel,16.916,BD
+P2,straight stun gap 0.25 BD,power 0.15,cue travel after contact,0.091,BD
+P2,straight stun gap 0.25 BD,power 0.15,object travel,5.924,BD
+P2,straight stun gap 0.25 BD,power 0.20,cue travel after contact,0.069,BD
+P2,straight stun gap 0.25 BD,power 0.20,object travel,10.865,BD
+P2,straight stun gap 0.25 BD,power 0.25,cue travel after contact,0.062,BD
+P2,straight stun gap 0.25 BD,power 0.25,object travel,16.916,BD
+P3,straight follow gap 0.25 BD,power 0.15,cue travel after contact,1.628,BD
+P3,straight follow gap 0.25 BD,power 0.15,object travel,7.900,BD
+P3,straight follow gap 0.25 BD,power 0.20,cue travel after contact,3.135,BD
+P3,straight follow gap 0.25 BD,power 0.20,object travel,12.897,BD
+P3,straight follow gap 0.25 BD,power 0.25,cue travel after contact,5.128,BD
+P3,straight follow gap 0.25 BD,power 0.25,object travel,18.770,BD
+P1,straight draw gap 4.00 BD,power 0.15,cue travel after contact,0.000,BD
+P1,straight draw gap 4.00 BD,power 0.15,object travel,0.000,BD
+P1,straight draw gap 4.00 BD,power 0.20,cue travel after contact,0.166,BD
+P1,straight draw gap 4.00 BD,power 0.20,object travel,0.848,BD
+P1,straight draw gap 4.00 BD,power 0.25,cue travel after contact,0.510,BD
+P1,straight draw gap 4.00 BD,power 0.25,object travel,2.554,BD
+P2,straight stun gap 4.00 BD,power 0.15,cue travel after contact,0.363,BD
+P2,straight stun gap 4.00 BD,power 0.15,object travel,1.837,BD
+P2,straight stun gap 4.00 BD,power 0.20,cue travel after contact,0.975,BD
+P2,straight stun gap 4.00 BD,power 0.20,object travel,4.807,BD
+P2,straight stun gap 4.00 BD,power 0.25,cue travel after contact,1.762,BD
+P2,straight stun gap 4.00 BD,power 0.25,object travel,8.521,BD
+P3,straight follow gap 4.00 BD,power 0.15,cue travel after contact,1.154,BD
+P3,straight follow gap 4.00 BD,power 0.15,object travel,5.666,BD
+P3,straight follow gap 4.00 BD,power 0.20,cue travel after contact,2.348,BD
+P3,straight follow gap 4.00 BD,power 0.20,object travel,11.243,BD
+P3,straight follow gap 4.00 BD,power 0.25,cue travel after contact,3.864,BD
+P3,straight follow gap 4.00 BD,power 0.25,object travel,18.080,BD
+P4,cut 30 deg stun,power 0.4,cue/object separation angle,76.31,deg
+P4,cut 30 deg stun,power 0.4,object direction vs intended,-0.00,deg
+P4,cut 60 deg stun,power 0.4,cue/object separation angle,82.59,deg
+P4,cut 60 deg stun,power 0.4,object direction vs intended,0.00,deg
+P5,45 deg bank side +0,power 0.5,rebound angle from rail,40.69,deg (in 45.00)
+P5,45 deg bank side +0,power 0.5,speed kept,0.923,ratio
+P6,45 deg bank side -1,power 0.5,rebound angle from rail,39.06,deg (in 45.00)
+P6,45 deg bank side -1,power 0.5,speed kept,0.959,ratio
+P6,45 deg bank side +1,power 0.5,rebound angle from rail,42.43,deg (in 45.00)
+P6,45 deg bank side +1,power 0.5,speed kept,0.895,ratio
+P7,break,power 1.0,object balls potted,0,balls
+P7,break,power 1.0,distinct object balls to a rail,5,balls
+P7,break,power 1.0,cue ball rest x,25.859,BD from head rail
+P8,rail-hugging ball into corner,speed 250 px/s,outcome,dropped,furthest x 782.3
+P8,rail-hugging ball into corner,speed 400 px/s,outcome,dropped,furthest x 781.8
+P8,rail-hugging ball into corner,speed 600 px/s,outcome,dropped,furthest x 782.5
+P8,rail-hugging ball into corner,speed 1000 px/s,outcome,dropped,furthest x 780.0
+P8,rail-hugging ball into corner,speed 1600 px/s,outcome,dropped,furthest x 771.7
+P8,rail-hugging ball into corner,speed 2400 px/s,outcome,dropped,furthest x 778.9

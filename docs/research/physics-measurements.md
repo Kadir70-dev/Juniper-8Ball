@@ -23,6 +23,33 @@ Command: `g++ -std=c++20 -O1 -ffp-contract=off physics/pool.cpp tests/physics.cp
 | Collision, cushion, pocket, side spin, settling, input gates, scratch recovery, high-speed, pocket-jaw, simultaneous contact | all pass |
 | Cross-architecture trace (2095 ticks, every ball every tick) | arm64 (Zig clang, qemu-aarch64) == x86-64 (g++), byte-identical |
 
+## Juniper scenario harness (P1–P8), added 2026-12-06
+
+`QEMU=1 bash scripts/measure-physics.sh` builds `tests/measure.cpp`, runs every scenario of the protocol below on the
+engine, writes `docs/research/measurements/juniper-sim10.csv` (55 rows, ball diameters / degrees) and requires the arm64
+build (Zig, qemu-aarch64) to print byte-identical output — it does. The harness agrees with the native fixture where they
+overlap (draw at power 0.20 with a 5 px approach: −2.545 BD = −50.9 px).
+
+Findings from the harness (Juniper only; still to be compared with reference video):
+
+- **Spin fades quickly with approach distance.** With 0.25 BD of free approach, draw/stun/follow at power 0.20 give
+  −2.5 / +0.07 / +3.1 BD of cue-ball travel. With 4 BD of approach the same shots give +0.17 / +0.98 / +2.3 BD: the
+  backspin is gone before contact, and at power 0.15 the drawn ball does not even reach the object ball 4 BD away.
+  On a real table draw survives several diameters at moderate speed. This is the strongest candidate for calibration
+  (sliding friction / spin decay) once P1–P3 reference video exists.
+- **Stun cuts separate at less than 90°** (76° at 30° cut, 83° at 60° cut, power 0.4 from 10 BD) because the ball has
+  started rolling by contact — physically expected; reference video should be taken from the same distance.
+- **Bank without spin rebounds at 40.7° for 45° in** with 92 % of the speed; side spin moves the rebound by about
+  ±1.7° — side spin off a cushion is weak compared with the qualitative descriptions in [S5]. Second calibration
+  candidate.
+- **Break at full power** potted no ball and sent 5 object balls to a rail in this layout (the rack test elsewhere pots
+  on some breaks); reference P7 gives a range to aim for.
+- **Rail-hugging balls into a corner** drop at every speed from 250 to 2400 px/s: the jaws never reject a rail-hugging
+  ball, which is generous compared with real pockets and with descriptions of the reference. Third candidate.
+
+None of this changed the physics: each candidate needs reference measurements first (B12, B13), and any change bumps
+`pool_version()`.
+
 ## Measurement protocol for the reference game (to run with a device and permission)
 
 Ordinary manual play in Miniclip's offline practice, screen-recorded on the owner's phone, no tools attached to the
