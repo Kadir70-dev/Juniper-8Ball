@@ -71,7 +71,11 @@ func (s *Server) handleQueue(w http.ResponseWriter, r *http.Request) {
 	if secs <= 0 || secs > 60 {
 		secs = 25
 	}
-	code := s.queue.Match(time.Duration(secs)*time.Second, r.Context().Done())
+	q := &s.queue
+	if r.URL.Query().Get("game") == "9" {
+		q = &s.queue9
+	}
+	code := q.Match(time.Duration(secs)*time.Second, r.Context().Done())
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Access-Control-Allow-Origin", "*")
 	json.NewEncoder(w).Encode(map[string]string{"room": code})

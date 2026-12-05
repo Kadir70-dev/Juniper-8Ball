@@ -11,10 +11,11 @@ const APEX = Vector2(560,200)
 const ROW = 17.4
 const GAP = 20.1
 
-# Table positions for the nine racked balls, keyed by ball number. Same spacing as the native 8-ball rack.
+# Table positions [x, y] for the nine racked balls, keyed by ball number. Plain 64-bit floats in the same order of
+# operations as server/game/nine.go NineRack (560 + row*17.4, 200 + offset*20.1): Vector2 is 32-bit and would not match.
 static func rack_positions() -> Dictionary:
 	var out={}
-	for r in RACK: out[int(r[0])]=APEX+Vector2(r[1]*ROW,r[2]*GAP)
+	for r in RACK: out[int(r[0])]=[560.0+float(r[1])*ROW,200.0+float(r[2])*GAP]
 	return out
 
 # Lowest-numbered ball that was on the table when the shot was taken. hole[i] is the pocket after the shot (-1 on the cloth).
@@ -55,16 +56,19 @@ static func resolve(s:Dictionary, f:Dictionary) -> Dictionary:
 	return o
 
 # First clear spot for the 9 on the long string, from the foot spot towards the foot rail, then back towards the head.
-# occupied: positions of balls on the cloth. Returns Vector2(-1,-1) if the whole line is blocked.
-static func respot_spot(occupied:Array) -> Vector2:
+# occupied: [x, y] of balls on the cloth (64-bit floats). Returns [x, 200.0], or [] if the whole line is blocked.
+# Same search and arithmetic as server/game/nine.go NineRespotSpot, so online respots stay bit-identical.
+static func respot_spot(occupied:Array) -> Array:
 	var xs=[]
 	for x in range(560,780): xs.append(x)
 	for x in range(559,200,-1): xs.append(x)
 	for x in xs:
 		var ok=true
 		for q in occupied:
-			if q.distance_to(Vector2(x,200))<2*10.0+0.01:
+			var dx=float(q[0])-float(x)
+			var dy=float(q[1])-200.0
+			if sqrt(dx*dx+dy*dy)<20.01:
 				ok=false
 				break
-		if ok: return Vector2(x,200)
-	return Vector2(-1,-1)
+		if ok: return [float(x),200.0]
+	return []

@@ -25,14 +25,14 @@ var last_error = ""           # last server error or connection problem, for the
 func note(msg:String):
 	if log_enabled: print("ONLINE ",msg)
 
-func create_or_join(server_url:String,room_code:String,name:String):
+func create_or_join(server_url:String,room_code:String,name:String,game:int=8):
 	url=server_url
 	room=room_code
 	player_name=name
 	token=""
 	seat=-1
 	pending={}
-	intent={"t":"join","room":room,"name":player_name}
+	intent={"t":"join","room":room,"name":player_name,"game":(9 if game==9 else 0)}
 	connect_now("connecting")
 
 # Take a saved seat back (after the app was closed or killed).

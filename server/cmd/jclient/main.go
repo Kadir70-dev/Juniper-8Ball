@@ -18,6 +18,7 @@ func main() {
 	name := flag.String("name", "", "player name")
 	tracePath := flag.String("trace", "", "write one JSON line per shot to this file")
 	maxShots := flag.Int("max-shots", 400, "give up after this many shots")
+	gameType := flag.Int("game", 8, "8 or 9 (9-ball)")
 	flag.Parse()
 	if *roomCode == "" || *name == "" {
 		fmt.Fprintln(os.Stderr, "usage: jclient -room CODE -name NAME [-addr host:port] [-trace file]")
@@ -35,6 +36,7 @@ func main() {
 		os.Exit(1)
 	}
 	defer c.Close()
+	c.Game = *gameType
 	if err := c.Join(*roomCode); err != nil {
 		fmt.Fprintln(os.Stderr, "join:", err)
 		os.Exit(1)

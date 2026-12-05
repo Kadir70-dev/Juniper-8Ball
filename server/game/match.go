@@ -46,6 +46,7 @@ type Result struct {
 	Foul    bool           `json:"foul"`
 	Why     string         `json:"why,omitempty"`
 	Respot8 bool           `json:"respot8,omitempty"`
+	Respot9 bool           `json:"respot9,omitempty"`
 	Turn    int            `json:"turn"`
 	Groups  [2]int         `json:"groups"`
 	Hand    bool           `json:"hand"`
@@ -59,11 +60,48 @@ type Match struct {
 	table   *engine.Table
 	state   State
 	history []Result
+	game    int // 8 or 9
 }
 
 func NewMatch() *Match {
-	return &Match{table: engine.New(), state: State{Opening: true, Winner: -1}}
+	return &Match{table: engine.New(), state: State{Opening: true, Winner: -1}, game: 8}
 }
+
+// NewGame starts a rack of the given game (8 or 9) with the given seat breaking.
+func NewGame(gameType, breaker int) *Match {
+	m := NewMatchFor(breaker)
+	if gameType == 9 {
+		m.game = 9
+		RackNine(m.table)
+	}
+	return m
+}
+
+// RackNine turns a freshly racked table into a 9-ball rack: 10-15 off the table, 1-9 in the diamond.
+func RackNine(t *engine.Table) {
+	for i := NineBalls + 1; i < 16; i++ {
+		t.Remove(i)
+	}
+	for _, b := range NineRack() {
+		t.SetBall(b.Ball, b.X, b.Y)
+	}
+}
+
+// RespotNine puts the 9 back on the long string after a foul (see NineRespotSpot).
+func RespotNine(t *engine.Table) {
+	var occupied [][2]float64
+	for i := 0; i < 16; i++ {
+		if i != 9 && t.Pocket(i) < 0 {
+			occupied = append(occupied, [2]float64{t.X(i), t.Y(i)})
+		}
+	}
+	if x, y, ok := NineRespotSpot(occupied); ok {
+		t.SetBall(9, x, y)
+	}
+}
+
+// Game is 8 or 9.
+func (m *Match) Game() int { return m.game }
 
 // NewMatchFor starts a rack with the given seat breaking (rematches alternate the break).
 func NewMatchFor(breaker int) *Match {
@@ -112,6 +150,9 @@ func finite(v ...float64) bool {
 }
 
 func (m *Match) onBlack() bool {
+	if m.game == 9 {
+		return false
+	}
 	return Cleared(m.state, func(b int) int { return m.table.Pocket(b) })
 }
 
@@ -180,12 +221,25 @@ func (m *Match) Apply(seat, seq int, in ShotInput) (*Result, *Error) {
 		f.Hole[i] = m.table.Pocket(i)
 	}
 	shooter := s.Turn
-	out := Resolve(s, f)
-	if out.Respot8 {
-		m.table.RespotEight()
+	var out Outcome
+	respot9 := false
+	if m.game == 9 {
+		ns := NineState{Turn: s.Turn, Opening: s.Opening, Hand: s.Hand, Winner: s.Winner}
+		o := ResolveNine(&ns, f)
+		s.Turn, s.Opening, s.Hand, s.Winner = ns.Turn, ns.Opening, ns.Hand, ns.Winner
+		out = Outcome{Foul: o.Foul, Why: o.Why, Keep: o.Keep}
+		if o.Respot9 {
+			respot9 = true
+			RespotNine(m.table)
+		}
+	} else {
+		out = Resolve(s, f)
+		if out.Respot8 {
+			m.table.RespotEight()
+		}
 	}
 	r := Result{Seq: len(m.history), Seat: shooter, Input: in, Pots: append([]int{}, pots...), First: f.First, Foul: out.Foul, Why: out.Why,
-		Respot8: out.Respot8, Turn: s.Turn, Groups: s.Groups, Hand: s.Hand, Winner: s.Winner, Digest: m.table.Digest(), Balls: m.Balls()}
+		Respot8: out.Respot8, Respot9: respot9, Turn: s.Turn, Groups: s.Groups, Hand: s.Hand, Winner: s.Winner, Digest: m.table.Digest(), Balls: m.Balls()}
 	if r.Pots == nil {
 		r.Pots = []int{}
 	}

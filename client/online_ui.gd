@@ -154,6 +154,8 @@ func new_code() -> String:
 	for i in 4: s+=CODE_ALPHABET[t.rng.randi_range(0,CODE_ALPHABET.length()-1)]
 	return s
 
+var game = 8   # chosen in the lobby: 8 or 9 (9-ball); the room's own game comes back in State.game
+
 func create_room():
 	connect_to(new_code())
 
@@ -172,7 +174,7 @@ func connect_to(code:String):
 	if f:
 		f.store_string(url)
 		f.close()
-	net.create_or_join(url,code,"Player")
+	net.create_or_join(url,code,"Player",game)
 	screen="waiting"
 	refresh()
 
@@ -181,7 +183,7 @@ func queue_url() -> String:
 	var url=normalize_url(server_edit.text)
 	url=url.replace("wss://","https://").replace("ws://","http://")
 	var slash=url.find("/",url.find("://")+3)
-	return url.substr(0,slash)+"/queue?wait=20"
+	return url.substr(0,slash)+"/queue?wait=20"+("&game=9" if game==9 else "")
 
 func quick_match():
 	message=t.T("searching")
@@ -244,7 +246,8 @@ func click(p:Vector2) -> bool:
 		t.queue_redraw()
 		return true
 	p.y+=lift
-	if Rect2(540,190,220,40).has_point(p): quick_match()
+	if Rect2(420,190,110,40).has_point(p): game=17-game   # 8 <-> 9
+	elif Rect2(540,190,220,40).has_point(p): quick_match()
 	elif Rect2(280,404,230,48).has_point(p): create_room()
 	elif Rect2(530,346,230,40).has_point(p): join_room()
 	elif Rect2(530,404,230,48).has_point(p):
@@ -300,7 +303,7 @@ func handle(m:Dictionary):
 			screen="waiting"
 			message=""
 		"start":
-			begin_match()
+			begin_match(m)
 		"clock":
 			clock_seat=m["seat"]
 			clock_left=float(m["secs"])
@@ -389,8 +392,13 @@ func digest() -> String:
 	for shift in range(60,-1,-4): s+="0123456789abcdef"[(h>>shift)&15]
 	return s
 
+# The room's game decides the rack: State.game is 9 for 9-ball, 0 for 8-ball.
+func set_game_from(state):
+	t.game_type=9 if typeof(state)==TYPE_DICTIONARY and int(state.get("game",0))==9 else 8
+
 func fresh_table():
 	t.engine.call(0)
+	if t.game_type==9: t.rack_nine()
 	t.running=false
 	t.winner=-1
 	t.called=-1
@@ -410,7 +418,8 @@ func fresh_table():
 	placed=false
 	desync=false
 
-func begin_match():
+func begin_match(m:Dictionary={}):
+	set_game_from(m.get("state",{}))
 	fresh_table()
 	rematch_me=false
 	rematch_peer=false
@@ -427,6 +436,7 @@ func begin_match():
 
 # Reconnect: rebuild the table from the server's history and check the digest before acting.
 func restore(m:Dictionary):
+	set_game_from(m.get("state",{}))
 	fresh_table()
 	for res in m["history"]: fast_apply(res)
 	var s=m["state"]
@@ -463,6 +473,7 @@ func fast_apply(res:Dictionary):
 		if t.engine.call(3,3,0)==0: break
 		t.engine.call(1)
 	if res["respot8"]: t.engine.call(5)
+	if res.get("respot9",false): t.respot_nine()
 	t.shots+=1
 
 # Animate one accepted shot, mine or the opponent's: the engine runs in the table's physics loop.
@@ -486,6 +497,7 @@ func finish():
 	var turn_before=t.turn
 	t.running=false
 	if res["respot8"]: t.engine.call(5)
+	if res.get("respot9",false): t.respot_nine()
 	applied+=1
 	var local=digest()
 	var ok=local==res["digest"]
@@ -568,6 +580,8 @@ func draw():
 		t.label(Vector2(405,483),t.T("back"),18,t.INK,230,true)
 		t.draw_set_transform(Vector2.ZERO)
 		return
+	t.panel(Rect2(420,190,110,40),Color("#2c4a41"),8)
+	t.label(Vector2(420,217),t.T("mode_nine" if game==9 else "mode_eight"),16,t.INK,110,true)
 	t.panel(Rect2(540,190,220,40),t.GOLD,8)
 	t.label(Vector2(540,217),t.T("quick_match"),17,Color("#182820"),220,true)
 	t.label(Vector2(280,268),t.T("server"),14,t.MUTE,480)

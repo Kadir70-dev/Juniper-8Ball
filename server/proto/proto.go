@@ -25,6 +25,7 @@ type Msg struct {
 	Online  bool            `json:"online"`
 	Secs    int             `json:"secs,omitempty"` // clock: seconds left for Seat
 	Ready   [2]bool         `json:"ready"`          // rematch_state: who wants a rematch
+	Game    int             `json:"game,omitempty"` // join: 0 or 8 = 8-ball, 9 = 9-ball (fixed by the first player into the room)
 }
 
 // StateView is the turn state a client needs to decide its next move; the server computes it, clients never re-derive rules.
@@ -36,6 +37,7 @@ type StateView struct {
 	Groups  [2]int `json:"groups"`
 	Winner  int    `json:"winner"`
 	Seq     int    `json:"seq"`
+	Game    int    `json:"game,omitempty"` // 0 = 8-ball, 9 = 9-ball
 }
 
 const (

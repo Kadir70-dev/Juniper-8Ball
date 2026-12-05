@@ -44,6 +44,7 @@ type Server struct {
 	TurnTime     time.Duration
 	AbandonAfter time.Duration
 	queue        queue
+	queue9       queue // quick match for 9-ball (GET /queue?game=9)
 	wg           sync.WaitGroup
 	// Auth, when set, makes /ws require a valid session token: the seat is bound to the returned player id and display name.
 	// Results, when set, receives every finished rack (rating, coins and history are decided there, not by clients).
@@ -304,6 +305,23 @@ func (r *Room) closeAll() {
 	}
 }
 
+// CodeGameMismatch: a Join asked for a different game (8 or 9) than the room was created with.
+const CodeGameMismatch = "game_mismatch"
+
+// gameField is the wire value of State.game: 0 for 8-ball (so 8-ball messages stay byte-identical), 9 for 9-ball.
+func gameField(g int) int {
+	if g == 9 {
+		return 9
+	}
+	return 0
+}
+
+func (r *Room) gameType() int {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.match.Game()
+}
+
 func token() string {
 	b := make([]byte, 16)
 	if _, err := rand.Read(b); err != nil {
@@ -314,7 +332,7 @@ func token() string {
 
 func (r *Room) view() *proto.StateView {
 	st := r.match.State()
-	return &proto.StateView{Turn: st.Turn, Hand: st.Hand, OnBlack: r.match.OnBlack(), Opening: st.Opening, Groups: st.Groups, Winner: st.Winner, Seq: r.match.Seq()}
+	return &proto.StateView{Turn: st.Turn, Hand: st.Hand, OnBlack: r.match.OnBlack(), Opening: st.Opening, Groups: st.Groups, Winner: st.Winner, Seq: r.match.Seq(), Game: gameField(r.match.Game())}
 }
 
 func (r *Room) players() (p [2]string) {
@@ -472,13 +490,21 @@ func (s *Server) join(k *conn, m proto.Msg, who Identity) (*Room, int) {
 		k.send(errMsg(proto.CodeBadMsg, "room and name are required", 0))
 		return nil, -1
 	}
+	want := 8
+	if m.Game == 9 {
+		want = 9
+	}
 	s.mu.Lock()
 	r := s.rooms[m.Room]
 	if r == nil {
-		r = &Room{srv: s, code: m.Room, uid: token(), match: game.NewMatch()}
+		r = &Room{srv: s, code: m.Room, uid: token(), match: game.NewGame(want, 0)}
 		s.rooms[m.Room] = r
 	}
 	s.mu.Unlock()
+	if r.gameType() != want {
+		k.send(errMsg(CodeGameMismatch, fmt.Sprintf("room %s plays %d-ball", m.Room, r.gameType()), 0))
+		return nil, -1
+	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	n := 0
@@ -728,7 +754,7 @@ func (r *Room) control(k *conn, seatNo int, what string) {
 			r.games++
 			r.shots, r.reported = 0, false
 			r.match.Close()
-			r.match = game.NewMatchFor(r.games)
+			r.match = game.NewGame(r.match.Game(), r.games)
 			r.ready = [2]bool{}
 			r.timeouts = [2]int{}
 			r.srv.event(map[string]any{"ev": "rematch", "room": r.code, "game": r.games})

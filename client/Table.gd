@@ -136,7 +136,7 @@ func note_text() -> String:
 	return note_sep.join(out)
 
 func mode_text() -> String:
-	if is_online(): return T("online")
+	if is_online(): return T("online")+(" · "+T("mode_nine") if game_type==9 else "")
 	if tour_round>=0: return T("tournament")+" · "+T("tour_round")%[tour_round+1,profile.TOURNAMENT["rounds"]]
 	if practice: return T("practice")
 	var base=T("vs")+" · "+T("lv%d"%level) if cpu else T("two")
@@ -343,14 +343,14 @@ func reset_game():
 func rack_nine():
 	for i in range(NINE.BALLS+1,16): engine.call(7,i)
 	var spots=NINE.rack_positions()
-	for b in spots: engine.call(6,b,spots[b].x,spots[b].y)
+	for b in spots: engine.call(6,b,spots[b][0],spots[b][1])
 
 func respot_nine():
 	var occupied=[]
 	for i in 16:
-		if i!=9 and read(2,i)<0: occupied.append(pos(i))
+		if i!=9 and read(2,i)<0: occupied.append([read(0,i),read(1,i)])
 	var spot=NINE.respot_spot(occupied)
-	if spot.x>=0: engine.call(6,9,spot.x,spot.y)
+	if not spot.is_empty(): engine.call(6,9,spot[0],spot[1])
 
 func nine_ball_on() -> int:
 	var hole=[]

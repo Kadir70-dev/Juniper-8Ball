@@ -52,6 +52,8 @@ func _process(delta:float):
 			if not o.active:
 				t.online.open()   # same as choosing the online mode
 			if o.screen=="lobby" and o.active:
+				if ONLINE_UI.arg("game","8")=="9" and o.game!=9:
+					t.click(Vector2(475,210))   # the lobby's 8-Ball / 9-Ball toggle
 				shot("lobby")
 				if role.begins_with("quick"):
 					t.click(Vector2(650,210))   # Quick match

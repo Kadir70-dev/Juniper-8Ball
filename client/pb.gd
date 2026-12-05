@@ -68,6 +68,7 @@ static func encode(m:Dictionary) -> PackedByteArray:
 		"join":
 			put_string(body,1,m.get("room",""))
 			put_string(body,2,m.get("name",""))
+			put_uint(body,3,int(m.get("game",0)))   # 0/8 = 8-ball, 9 = 9-ball
 			return envelope(10,body)
 		"rejoin":
 			put_string(body,1,m.get("room",""))
@@ -180,7 +181,7 @@ static func decode_input(b:PackedByteArray) -> Dictionary:
 	return d
 
 static func decode_result(b:PackedByteArray) -> Dictionary:
-	var d={"seq":0,"seat":0,"input":{},"pots":[],"first":0,"foul":false,"why":"","respot8":false,"turn":0,"groups":[],"hand":false,"winner":0,"digest":"","balls":[]}
+	var d={"seq":0,"seat":0,"input":{},"pots":[],"first":0,"foul":false,"why":"","respot8":false,"turn":0,"groups":[],"hand":false,"winner":0,"digest":"","balls":[],"respot9":false}
 	for f in fields(b):
 		match f[0]:
 			1: d["seq"]=f[2]
@@ -204,10 +205,11 @@ static func decode_result(b:PackedByteArray) -> Dictionary:
 						2: ball[1]=dbl(g[2])
 						3: ball[2]=zz(g[2])
 				d["balls"].append(ball)
+			15: d["respot9"]=f[2]!=0
 	return d
 
 static func decode_state(b:PackedByteArray) -> Dictionary:
-	var d={"turn":0,"hand":false,"on_black":false,"opening":false,"groups":[],"winner":0,"seq":0}
+	var d={"turn":0,"hand":false,"on_black":false,"opening":false,"groups":[],"winner":0,"seq":0,"game":0}
 	for f in fields(b):
 		match f[0]:
 			1: d["turn"]=f[2]
@@ -217,6 +219,7 @@ static func decode_state(b:PackedByteArray) -> Dictionary:
 			5: add_uints(d["groups"],f)
 			6: d["winner"]=zz(f[2])
 			7: d["seq"]=f[2]
+			8: d["game"]=f[2]
 	return d
 
 # Returns {} when the bytes are not a valid version-1 Envelope; {"t":"badversion","version":n} for another version.
@@ -242,6 +245,7 @@ static func decode_body(field:int,b:PackedByteArray) -> Dictionary:
 				m["t"]="join"
 				if f[0]==1: m["room"]=text(f[2])
 				elif f[0]==2: m["name"]=text(f[2])
+				elif f[0]==3: m["game"]=f[2]
 			11:
 				m["t"]="rejoin"
 				if f[0]==1: m["room"]=text(f[2])

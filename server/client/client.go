@@ -28,6 +28,7 @@ type Client struct {
 	State  proto.StateView
 	Played int // results replayed locally
 	Final  *game.Result
+	Game   int // 8 (default) or 9: asked for on Join
 }
 
 func newClient(name string) *Client {
@@ -142,7 +143,10 @@ func (c *Client) Expect(t string, timeout time.Duration) (proto.Msg, error) {
 
 // Join enters a private room and verifies the rack and simulation version.
 func (c *Client) Join(room string) error {
-	if err := c.Send(proto.Msg{T: "join", Room: room, Name: c.Name}); err != nil {
+	if c.Game == 9 {
+		game.RackNine(c.Table)
+	}
+	if err := c.Send(proto.Msg{T: "join", Room: room, Name: c.Name, Game: c.Game}); err != nil {
 		return err
 	}
 	m, err := c.Expect("joined", 5*time.Second)
@@ -185,6 +189,9 @@ func (c *Client) handle(m proto.Msg) error {
 	case "start":
 		if m.State != nil && m.State.Seq == 0 {
 			c.Table.Rack() // a fresh rack (the first one, or a rematch)
+			if m.State.Game == 9 {
+				game.RackNine(c.Table)
+			}
 			c.Played = 0
 			c.Final = nil
 		}
@@ -194,6 +201,9 @@ func (c *Client) handle(m proto.Msg) error {
 		c.State = *m.State
 	case "sync":
 		c.Table.Rack()
+		if m.State != nil && m.State.Game == 9 {
+			game.RackNine(c.Table)
+		}
 		c.Played = 0
 		c.Final = nil
 		for i := range m.History {
@@ -236,6 +246,9 @@ func (c *Client) replay(r *game.Result) error {
 	}
 	if r.Respot8 {
 		c.Table.RespotEight()
+	}
+	if r.Respot9 {
+		game.RespotNine(c.Table)
 	}
 	if got := c.Table.Digest(); got != r.Digest {
 		return fmt.Errorf("DESYNC at shot %d: server %s, local %s", r.Seq, r.Digest, got)

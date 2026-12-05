@@ -28,7 +28,7 @@ pids+=($!)
 for _ in $(seq 50); do (exec 3<>"/dev/tcp/127.0.0.1/$port") 2>/dev/null && break; sleep 0.1; done
 launch() {
   mkdir -p "$out/data-$1"
-  XDG_DATA_HOME="$out/data-$1" "$engine" --path "$out/client" --position "$2,0" --resolution 1040x690 -- --server="$ws" --drive="$1" --shots="$out/shots" > "$out/$1.log" 2>&1 &
+  XDG_DATA_HOME="$out/data-$1" "$engine" --path "$out/client" --position "$2,0" --resolution 1040x690 -- --server="$ws" --drive="$1" --shots="$out/shots" --game="${PROOF_GAME:-8}" > "$out/$1.log" 2>&1 &
   echo $!
 }
 a=$(launch quick1 0); sleep 3; b=$(launch quick2 1070)

@@ -29,6 +29,9 @@ func sampleMessages(t *testing.T) []struct {
 	if err != nil {
 		t.Fatal(err)
 	}
+	r9 := *first
+	r9.Respot9, r9.Foul, r9.Why = true, true, "first"
+	respot9 := &r9
 	state := &StateView{Turn: 1, Hand: true, OnBlack: false, Opening: false, Groups: [2]int{1, 2}, Winner: -1, Seq: 2}
 	return []struct {
 		Name string
@@ -51,6 +54,9 @@ func sampleMessages(t *testing.T) []struct {
 		{"timeout", Msg{T: "timeout", Seat: 0, State: &StateView{Turn: 1, Hand: true, Opening: true, Winner: -1, Seq: 0}}},
 		{"gameover resign", Msg{T: "gameover", State: &StateView{Turn: 0, Winner: 1, Seq: 9, Groups: [2]int{1, 2}}, Text: "resign"}},
 		{"rematch_state", Msg{T: "rematch_state", Ready: [2]bool{true, false}}},
+		{"join 9-ball", Msg{T: "join", Room: "demo", Name: "alice", Game: 9}},
+		{"start 9-ball", Msg{T: "start", Room: "demo", Players: [2]string{"alice", "bob"}, Digest: "486379772b61ba1e", Sim: 10, State: &StateView{Turn: 0, Opening: true, Winner: -1, Game: 9}}},
+		{"result 9-ball respot", Msg{T: "result", Result: respot9, State: &StateView{Turn: 1, Hand: true, Winner: -1, Seq: 1, Game: 9}, Seq: respot9.Seq, Seat: respot9.Seat, Digest: respot9.Digest}},
 		{"sync", Msg{T: "sync", Room: "demo", Seat: 1, Players: [2]string{"alice", "bob"}, Digest: second.Digest, Sim: 10, State: state, History: []game.Result{*first, *second}}},
 	}
 }

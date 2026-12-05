@@ -112,6 +112,7 @@ func encResult(r *game.Result) []byte {
 		be.s(3, int64(b[2]))
 		e.sub(14, be.b)
 	}
+	e.bl(15, r.Respot9)
 	return e.b
 }
 
@@ -124,6 +125,7 @@ func encState(s *StateView) []byte {
 	e.packed(5, s.Groups[:])
 	e.s(6, int64(s.Winner))
 	e.u(7, uint64(s.Seq))
+	e.u(8, uint64(s.Game))
 	return e.b
 }
 
@@ -136,6 +138,7 @@ func MarshalPB(m Msg) ([]byte, error) {
 		field = fJoin
 		body.str(1, m.Room)
 		body.str(2, m.Name)
+		body.u(3, uint64(m.Game))
 	case "rejoin":
 		field = fRejoin
 		body.str(1, m.Room)
@@ -336,6 +339,8 @@ func decResult(b []byte) (r game.Result, err error) {
 			r.Why = string(bs)
 		case 8:
 			r.Respot8 = v != 0
+		case 15:
+			r.Respot9 = v != 0
 		case 9:
 			r.Turn = int(v)
 		case 10:
@@ -392,6 +397,8 @@ func decState(b []byte) (*StateView, error) {
 			s.Winner = zz(v)
 		case 7:
 			s.Seq = int(v)
+		case 8:
+			s.Game = int(v)
 		}
 		return nil
 	})
@@ -484,6 +491,8 @@ func decBody(m *Msg, field protowire.Number, b []byte) error {
 				m.Room = string(bs)
 			case 2:
 				m.Name = string(bs)
+			case 3:
+				m.Game = int(v)
 			}
 		case "rejoin":
 			switch n {
