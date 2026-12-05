@@ -847,7 +847,7 @@ func _draw():
 	label(Vector2(58,38),"‹  "+T("menu"),20,GOLD,200)
 	label(Vector2(400,37),T("lang"),15,GOLD,80)
 	label(Vector2(490,37),mode_text(),15,INK if shots==0 else MUTE,196)
-	label(Vector2(697,37),T("new_rack"),15,INK,105)
+	label(Vector2(697,37),T("chat") if is_online() and profile.d["chat"] else T("new_rack"),15,INK,105)
 	label(Vector2(810,37),T("sound_on" if sound else "sound_off"),15,INK,92)
 	label(Vector2(910,37),T("rules"),15,INK,75)
 	draw_line(Vector2(55,56),Vector2(985,56),Color("#42554d"))

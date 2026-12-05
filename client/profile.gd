@@ -40,7 +40,7 @@ func reset():
 		"daily_day":0,"daily_date":"","refill_date":"","ach":[],"owned_cues":["classic"],"owned_cloths":["green"],
 		"cue":"classic","cloth":"green","name":"Player","best_run":0,
 		"volume":100,"guide":"full","reduced":false,"haptics":true,"tutorial_done":false,"aim_speed":"normal",
-		"mission_date":"","mission_ids":[],"mission_base":{},"mission_claimed":[]}
+		"mission_date":"","mission_ids":[],"mission_base":{},"mission_claimed":[],"chat":true}
 
 func load_file():
 	var cfg=ConfigFile.new()

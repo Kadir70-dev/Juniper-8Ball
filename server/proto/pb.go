@@ -22,6 +22,7 @@ const (
 	fJoin, fRejoin, fShot, fRematch, fResign       = 10, 11, 12, 13, 14
 	fJoined, fStart, fResult, fError, fPeer, fSync = 20, 21, 22, 23, 24, 25
 	fClock, fTimeout, fGameOver, fRematchState     = 26, 27, 28, 29
+	fChat, fChatSeen                               = 15, 30
 )
 
 type enc struct{ b []byte }
@@ -203,6 +204,13 @@ func MarshalPB(m Msg) ([]byte, error) {
 			body.sub(1, encState(m.State))
 		}
 		body.str(2, m.Text)
+	case "chat":
+		field = fChat
+		body.u(1, uint64(m.Phrase))
+	case "chat_seen":
+		field = fChatSeen
+		body.u(1, uint64(m.Seat))
+		body.u(2, uint64(m.Phrase))
 	case "rematch_state":
 		field = fRematchState
 		body.bl(1, m.Ready[0])
@@ -475,6 +483,10 @@ func decBody(m *Msg, field protowire.Number, b []byte) error {
 		m.T = "gameover"
 	case fRematchState:
 		m.T = "rematch_state"
+	case fChat:
+		m.T = "chat"
+	case fChatSeen:
+		m.T = "chat_seen"
 	case fPeer:
 		m.T = "peer"
 	case fSync:
@@ -585,6 +597,17 @@ func decBody(m *Msg, field protowire.Number, b []byte) error {
 				m.State, e = decState(bs)
 			case 2:
 				m.Text = string(bs)
+			}
+		case "chat":
+			if n == 1 {
+				m.Phrase = int(v)
+			}
+		case "chat_seen":
+			switch n {
+			case 1:
+				m.Seat = int(v)
+			case 2:
+				m.Phrase = int(v)
 			}
 		case "rematch_state":
 			switch n {

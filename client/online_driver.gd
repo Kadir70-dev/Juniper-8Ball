@@ -70,6 +70,11 @@ func _process(delta:float):
 			if o.screen=="waiting" or o.screen=="searching": shot("waiting")
 			if o.screen=="play": step="play"
 		"play":
+			if ONLINE_UI.arg("chat")=="1" and role=="quick1" and not taken.has("chat_sent"):
+				taken["chat_sent"]=true
+				t.click(Vector2(745,30))     # top bar "Chat"
+				t.click(o.chat_rect(1).get_center())   # "Nice shot!"
+				print("DRIVER chat sent phrase 1")
 			play_step()
 	if o.screen=="play" and t.running and o.current.has("seq"):
 		# a shot is animating: capture the first moments of its motion

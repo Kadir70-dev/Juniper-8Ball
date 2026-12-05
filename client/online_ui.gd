@@ -154,6 +154,21 @@ func new_code() -> String:
 	for i in 4: s+=CODE_ALPHABET[t.rng.randi_range(0,CODE_ALPHABET.length()-1)]
 	return s
 
+# Quick chat: a fixed phrase list (CHAT_PHRASES keys in i18n_menu.gd); the server relays indexes, never text.
+const CHAT_PHRASES = 6
+const CHAT_GAP = 2.0
+var chat_open = false
+var chat_wait = 0.0       # local cooldown, mirrors the server's two seconds
+var bubbles = [{}, {}]    # per seat: {"text": String, "t": seconds left}
+
+func chat_rect(i:int) -> Rect2: return Rect2(572,70+i*44,276,38)
+
+func send_chat(i:int):
+	chat_open=false
+	if chat_wait>0 or i<0 or i>=CHAT_PHRASES: return
+	chat_wait=CHAT_GAP
+	net.send({"t":"chat","phrase":i})
+
 var game = 8   # chosen in the lobby: 8 or 9 (9-ball); the room's own game comes back in State.game
 
 func create_room():
@@ -228,6 +243,19 @@ func click(p:Vector2) -> bool:
 		write_diag()
 		t.queue_redraw()
 		return true
+	if active and screen=="play" and chat_open:
+		for i in CHAT_PHRASES:
+			if chat_rect(i).has_point(p):
+				send_chat(i)
+				t.queue_redraw()
+				return true
+		chat_open=false
+		t.queue_redraw()
+		return true
+	if active and screen=="play" and t.profile.d["chat"] and p.y<56 and p.x>690 and p.x<=807:
+		chat_open=true   # the top bar's "New rack" slot is "Chat" online (leaving is the Menu button)
+		t.queue_redraw()
+		return true
 	if not active or screen=="play": return false
 	if screen=="searching":
 		if Rect2(405,452,230,44).has_point(p):
@@ -274,6 +302,12 @@ func update_lift():
 	t.queue_redraw()
 
 func process(delta:float):
+	if chat_wait>0: chat_wait-=delta
+	for s in 2:
+		if not bubbles[s].is_empty():
+			bubbles[s]["t"]-=delta
+			if bubbles[s]["t"]<=0: bubbles[s]={}
+			t.queue_redraw()
 	if not active: return
 	update_lift()
 	net.poll(delta)
@@ -332,6 +366,10 @@ func handle(m:Dictionary):
 				t.say([["opp_offline",-1]] if not peer_online else [[("your_turn" if t.turn==net.seat else "their_turn"),-1]])
 		"error":
 			on_error(m)
+		"chat_seen":
+			if t.profile.d["chat"] and m["seat"]>=0 and m["seat"]<2 and m["phrase"]<CHAT_PHRASES:
+				bubbles[m["seat"]]={"text":t.T("chat_%d"%m["phrase"]),"t":3.0}
+			net.note("CHAT seat=%d phrase=%d" % [m["seat"],m["phrase"]])
 	t.queue_redraw()
 
 # The server ended the rack outside the table: a resignation, a player who stayed away, or three timeouts in a row.
@@ -369,7 +407,7 @@ func on_error(m:Dictionary):
 			screen="lobby"
 			net.leave()
 			refresh()
-		"duplicate_seq":
+		"duplicate_seq","slow_down":
 			pass
 		_:
 			if awaiting:
@@ -556,6 +594,16 @@ func draw():
 		draw_diag()
 		return
 	if screen=="play":
+		for s in 2:
+			if not bubbles[s].is_empty():
+				var x=100+s*505
+				t.panel(Rect2(x,118,230,32),Color("#e6bb77"),10)
+				t.label(Vector2(x+8,140),bubbles[s]["text"],16,Color("#182820"),214,true)
+		if chat_open:
+			t.panel(Rect2(560,62,300,CHAT_PHRASES*44+16),Color("#142924"),12)
+			for i in CHAT_PHRASES:
+				t.panel(chat_rect(i),Color("#2c4a41"),8)
+				t.label(Vector2(572,96+i*44),t.T("chat_%d"%i),17,t.INK,276,true)
 		t.label(Vector2(448,80),net.room,13,t.MUTE,150,true)
 		var mine=t.turn==net.seat
 		if t.winner>=0: return

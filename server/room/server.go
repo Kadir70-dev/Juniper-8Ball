@@ -290,6 +290,7 @@ type Room struct {
 	shots    int // accepted shots in the current rack
 	reported bool
 	closed   bool
+	lastChat [2]time.Time
 }
 
 func (r *Room) closeAll() {
@@ -461,6 +462,12 @@ func (s *Server) session(k *conn, who Identity, next func() (proto.Msg, error)) 
 				continue
 			}
 			room, seatNo = s.rejoin(k, m)
+		case "chat":
+			if room == nil {
+				k.send(errMsg(proto.CodeNotSeated, "join a room first", 0))
+				continue
+			}
+			room.chat(k, seatNo, m.Phrase)
 		case "rematch", "resign":
 			if room == nil {
 				k.send(errMsg(proto.CodeNotSeated, "join a room first", 0))
@@ -721,6 +728,33 @@ func (r *Room) stopAbandon(seatNo int) {
 		r.abandon[seatNo].Stop()
 		r.abandon[seatNo] = nil
 	}
+}
+
+// Quick chat: an index into a fixed phrase list the clients translate. No free text, so nothing to moderate; one phrase per
+// ChatGap per seat, relayed to both seats (the sender sees its own bubble from the server, like everything else).
+const (
+	ChatPhrases = 6
+	ChatGap     = 2 * time.Second
+)
+
+func (r *Room) chat(k *conn, seatNo, phrase int) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if st := r.seats[seatNo]; st == nil || st.conn != k {
+		k.send(errMsg(proto.CodeNotSeated, "this connection no longer holds the seat", 0))
+		return
+	}
+	if phrase < 0 || phrase >= ChatPhrases {
+		k.send(errMsg(proto.CodeBadMsg, "unknown chat phrase", 0))
+		return
+	}
+	now := time.Now()
+	if now.Sub(r.lastChat[seatNo]) < ChatGap {
+		k.send(errMsg(proto.CodeSlowDown, "one chat message every two seconds", 0))
+		return
+	}
+	r.lastChat[seatNo] = now
+	r.broadcast(proto.Msg{T: "chat_seen", Room: r.code, Seat: seatNo, Phrase: phrase})
 }
 
 // control handles resign and rematch from a seated, current connection.

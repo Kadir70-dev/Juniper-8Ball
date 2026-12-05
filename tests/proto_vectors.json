@@ -498,6 +498,44 @@
    }
   },
   {
+   "name": "chat",
+   "hex": "08017a020803",
+   "msg": {
+    "t": "chat",
+    "seat": 0,
+    "seq": 0,
+    "players": [
+     "",
+     ""
+    ],
+    "online": false,
+    "ready": [
+     false,
+     false
+    ],
+    "phrase": 3
+   }
+  },
+  {
+   "name": "chat_seen",
+   "hex": "0801f2010408011005",
+   "msg": {
+    "t": "chat_seen",
+    "seat": 1,
+    "seq": 0,
+    "players": [
+     "",
+     ""
+    ],
+    "online": false,
+    "ready": [
+     false,
+     false
+    ],
+    "phrase": 5
+   }
+  },
+  {
    "name": "join 9-ball",
    "hex": "0801520f0a0464656d6f1205616c6963651809",
    "msg": {

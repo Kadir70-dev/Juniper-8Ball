@@ -280,26 +280,31 @@ func replay_tutorial():
 	game.profile.save()
 	game.start_match("practice")
 
+const SET_Y = 156
+const SET_STEP = 58
+
 func draw_settings():
 	header(T("settings"),true)
 	var pr=game.profile
-	var rows=[T("settings_volume"),T("settings_guide"),T("settings_motion"),T("settings_haptics"),T("lang"),T("settings_aim_speed")]
+	var rows=[T("settings_volume"),T("settings_guide"),T("settings_motion"),T("settings_haptics"),T("lang"),T("settings_aim_speed"),T("settings_chat")]
 	for i in rows.size():
-		var y=170+i*62
-		game.panel(Rect2(58,y,924,52),CARD,12)
-		game.label(Vector2(78,y+33),rows[i],20,INK,300)
+		var y=SET_Y+i*SET_STEP
+		game.panel(Rect2(58,y,924,48),CARD,12)
+		game.label(Vector2(78,y+31),rows[i],20,INK,300)
+	var b=func(i:int) -> float: return SET_Y+i*SET_STEP+5
 	# volume: minus, value, plus
-	button(Rect2(660,176,56,40),"–",func(): set_volume(game.profile.d["volume"]-25),false,true,24)
-	game.label(Vector2(724,205),T("vol_pct")%pr.d["volume"],20,GOLD,100,true)
-	button(Rect2(830,176,56,40),"+",func(): set_volume(game.profile.d["volume"]+25),false,true,24)
-	button(Rect2(660,238,226,40),T("guide_"+pr.d["guide"]),cycle_guide,true,true,18)
-	button(Rect2(660,300,226,40),T("on") if pr.d["reduced"] else T("off"),func(): toggle_setting("reduced"),pr.d["reduced"],true,18)
-	button(Rect2(660,362,226,40),T("on") if pr.d["haptics"] else T("off"),func(): toggle_setting("haptics"),pr.d["haptics"],true,18)
-	button(Rect2(660,424,226,40),T("lang"),func(): game.set_lang(game.I18N.LANGS[(game.I18N.LANGS.find(game.lang)+1)%game.I18N.LANGS.size()]),false,true,18)
-	button(Rect2(660,486,226,40),T("speed_"+pr.d["aim_speed"]),cycle_aim_speed,false,true,18)
-	button(Rect2(58,552,300,44),T("reset_progress"),reset_progress,false,true,16)
-	button(Rect2(372,552,300,44),T("replay_tutorial"),replay_tutorial,false,true,16)
-	game.label(Vector2(58,632),T("virtual"),14,MUTE,900)
+	button(Rect2(660,b.call(0),56,38),"–",func(): set_volume(game.profile.d["volume"]-25),false,true,24)
+	game.label(Vector2(724,b.call(0)+28),T("vol_pct")%pr.d["volume"],20,GOLD,100,true)
+	button(Rect2(830,b.call(0),56,38),"+",func(): set_volume(game.profile.d["volume"]+25),false,true,24)
+	button(Rect2(660,b.call(1),226,38),T("guide_"+pr.d["guide"]),cycle_guide,true,true,18)
+	button(Rect2(660,b.call(2),226,38),T("on") if pr.d["reduced"] else T("off"),func(): toggle_setting("reduced"),pr.d["reduced"],true,18)
+	button(Rect2(660,b.call(3),226,38),T("on") if pr.d["haptics"] else T("off"),func(): toggle_setting("haptics"),pr.d["haptics"],true,18)
+	button(Rect2(660,b.call(4),226,38),T("lang"),func(): game.set_lang(game.I18N.LANGS[(game.I18N.LANGS.find(game.lang)+1)%game.I18N.LANGS.size()]),false,true,18)
+	button(Rect2(660,b.call(5),226,38),T("speed_"+pr.d["aim_speed"]),cycle_aim_speed,false,true,18)
+	button(Rect2(660,b.call(6),226,38),T("on") if pr.d["chat"] else T("off"),func(): toggle_setting("chat"),pr.d["chat"],true,18)
+	button(Rect2(58,580,300,44),T("reset_progress"),reset_progress,false,true,16)
+	button(Rect2(372,580,300,44),T("replay_tutorial"),replay_tutorial,false,true,16)
+	game.label(Vector2(58,656),T("virtual"),14,MUTE,900)
 
 # ---- first-match coach marks -----------------------------------------------------------------------------------------------
 const COACH = [Rect2(100,130,840,440),Rect2(166,603,252,58),Rect2(495,603,188,58),Rect2(770,603,171,60),Rect2(85,70,870,40)]

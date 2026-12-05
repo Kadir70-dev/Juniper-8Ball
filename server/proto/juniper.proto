@@ -16,6 +16,7 @@ message Envelope {
     Shot shot = 12;
     Rematch rematch = 13;
     Resign resign = 14;
+    Chat chat = 15;      // added: quick chat
     Joined joined = 20;  // server to client
     Start start = 21;
     Result result = 22;
@@ -26,6 +27,7 @@ message Envelope {
     Timeout timeout = 27;
     GameOver game_over = 28;
     RematchState rematch_state = 29;
+    ChatSeen chat_seen = 30;  // added: quick chat relayed to both seats
   }
 }
 
@@ -99,3 +101,8 @@ message RematchState { bool ready0 = 1; bool ready1 = 2; }
 // Quick match is plain HTTP on the WebSocket port, not protobuf: GET /queue?wait=SECONDS answers {"room":"ABCD"} (the same code
 // for two waiting players) or {"room":""} after the wait; both players then Join that room. GET /queue?game=9 is a separate
 // queue for 9-ball.
+
+// Quick chat (added, same version): an index into a fixed phrase list (0-5) that clients translate; no free text. The server
+// refuses other indexes (bad_message) and more than one phrase per seat every two seconds (slow_down), then relays it.
+message Chat { uint32 phrase = 1; }
+message ChatSeen { uint32 seat = 1; uint32 phrase = 2; }
