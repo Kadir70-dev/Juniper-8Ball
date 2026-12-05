@@ -115,7 +115,7 @@ func play_step():
 		sent+=1
 		print("DRIVER shot %d sent (seq %d)" % [sent,o.applied])
 		if freeze_after>0 and sent==freeze_after:
-			o.net.poll(0.0)           # flush the shot to the socket ...
+			o.net.ws.poll()           # flush the shot to the socket without dispatching any reply that already arrived ...
 			o.net.frozen=true         # ... then never read again: the app is "dying" before it hears the reply
 			print("DRIVER frozen after shot %d: waiting to be killed" % sent)
 			set_process(false)

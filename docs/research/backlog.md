@@ -21,7 +21,7 @@ Ordered by player value per unit of risk. "Blocked by" names what is needed befo
 | B15 | **done (test mode only)** — Sandbox ads / cosmetic purchases (test mode only) | G6 | M | approval |
 | B16 | Configure apktool for REA so manifest/credential checks run | Release audit | S | — |
 | B17 | Real-device run of the APK (install, rack, online, haptics, frame rate) | Every Android claim is unverified until then | S | a phone |
-| B18 | online-ui-proof timing flake (relaunch sometimes finds no pending shot because the result arrived before the freeze) | Proof reliability | S | — |
-| B19 | Tournament improvements (bracket view, 9-ball and online tournaments) | Feature gap | M | — |
+| B18 | **done 2026-12-06** — online-ui-proof timing flake (relaunch sometimes finds no pending shot because the result arrived before the freeze) | Proof reliability | S | — |
+| B19 | **partly done 2026-12-06** — offline bracket view (8 entrants, 3 rounds) and 9-ball tournament done; online tournaments (server-side bracket, scheduling) not started | Feature gap | M | design: how entrants are matched and when rounds start |
 | B20 | Premium UI pass on device (transitions, haptic tuning, safe areas) | UX | M | phone |
 | B21 | iOS arm64 libpool xcframework, team id, device test | Platform | M | Mac, Apple account |

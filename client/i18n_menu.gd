@@ -172,7 +172,8 @@ const S = {
 "tour_next":"Next round",
 "tour_champion":"Champion!",
 "tour_out":"Knocked out",
-"tour_sub":"Beat three players in a row"},
+"tour_sub":"Beat three players in a row",
+"tour_play":"Play round %d"},
 "hi": {
 "play":"खेलें",
 "vs_cpu":"कंप्यूटर से",
@@ -344,7 +345,8 @@ const S = {
 "tour_next":"अगला राउंड",
 "tour_champion":"चैंपियन!",
 "tour_out":"बाहर हो गए",
-"tour_sub":"लगातार तीन खिलाड़ियों को हराएँ"},
+"tour_sub":"लगातार तीन खिलाड़ियों को हराएँ",
+"tour_play":"राउंड %d खेलें"},
 "ur": {
 "play":"کھیلیں",
 "vs_cpu":"کمپیوٹر کے خلاف",
@@ -516,7 +518,8 @@ const S = {
 "tour_next":"اگلا راؤنڈ",
 "tour_champion":"چیمپئن!",
 "tour_out":"باہر ہو گئے",
-"tour_sub":"مسلسل تین کھلاڑیوں کو ہرائیں"},
+"tour_sub":"مسلسل تین کھلاڑیوں کو ہرائیں",
+"tour_play":"راؤنڈ %d کھیلیں"},
 "bn": {
 "play":"খেলুন",
 "vs_cpu":"কম্পিউটারের বিপক্ষে",
@@ -688,7 +691,8 @@ const S = {
 "tour_next":"পরের রাউন্ড",
 "tour_champion":"চ্যাম্পিয়ন!",
 "tour_out":"বাদ পড়লেন",
-"tour_sub":"টানা তিনজনকে হারান"},
+"tour_sub":"টানা তিনজনকে হারান",
+"tour_play":"রাউন্ড %d খেলুন"},
 "ar": {
 "play":"العب",
 "vs_cpu":"ضد الكمبيوتر",
@@ -860,5 +864,6 @@ const S = {
 "tour_next":"الجولة التالية",
 "tour_champion":"بطل!",
 "tour_out":"خرجت من البطولة",
-"tour_sub":"اهزم ثلاثة لاعبين متتاليين"}
+"tour_sub":"اهزم ثلاثة لاعبين متتاليين",
+"tour_play":"العب الجولة %d"}
 }

@@ -80,6 +80,7 @@ func draw():
 		"account": draw_account()
 		"leaders": draw_leaders()
 		"friends": draw_friends()
+		"bracket": draw_bracket()
 	if toast!="":
 		game.panel(Rect2(270,622,500,44),Color("#0b1514"),10)
 		game.label(Vector2(270,650),toast,17,GOLD,480,true)
@@ -357,9 +358,47 @@ func draw_venues():
 	var tok=pr.can_enter_tournament()
 	game.panel(Rect2(58,512,924,86),CARD,14)
 	game.label(Vector2(78,546),T("tournament"),26,GOLD if pr.level()>=tr["level"] else MUTE,260)
-	game.label(Vector2(78,576),T("tour_sub")+"  ·  "+T("free_entry")+"  ·  "+T("prize")+" "+str(tr["prize"]),15,INK,620)
-	button(Rect2(762,528,200,52),T("lock_level")%tr["level"] if pr.level()<tr["level"] else (T("need_coins") if not tok else T("play")),func(): game.start_match("tour"),true,tok,18)
+	game.label(Vector2(78,576),T("tour_sub")+"  ·  "+T("free_entry")+"  ·  "+T("prize")+" "+str(tr["prize"]),15,INK,500)
+	var tlabel=[T("lock_level")%tr["level"],T("lock_level")%tr["level"]] if pr.level()<tr["level"] else ([T("need_coins"),T("need_coins")] if not tok else [T("mode_eight"),T("mode_nine")])
+	button(Rect2(600,528,170,52),tlabel[0],func(): game.start_match("tour"),true,tok,16)
+	button(Rect2(782,528,180,52),tlabel[1],func(): game.start_match("tour","",9),true,tok,16)
 	game.label(Vector2(58,630),T("virtual"),14,MUTE,900)
+
+# Bracket between tournament rounds: three columns of match cards, the player's gold, winners bright, losers dim.
+func draw_bracket():
+	var b=game.bracket
+	if b==null:
+		go_home()
+		return
+	header(game.mode_text(),false)
+	button(Rect2(820,86,165,44),"‹ "+T("back"),func(): game.leave_bracket(),false,true,18)
+	var xs=[58,368,678]
+	for r in b.ROUNDS:
+		game.label(Vector2(xs[r],178),T("tour_round")%[r+1,b.ROUNDS],15,MUTE,250)
+		var ms=b.matches(r)
+		var count=b.SIZE>>(r+1)
+		for i in count:
+			var cy=230.0+104.0*(i*(1<<r))+52.0*((1<<r)-1)   # centred between the two matches that feed it
+			var rect=Rect2(xs[r],cy-32,250,64)
+			game.panel(rect,CARD,10)
+			var m=ms[i] if i<ms.size() else {}
+			for side in 2:
+				var id=-1
+				if not m.is_empty(): id=m["a"] if side==0 else m["b"]
+				var y=rect.position.y+26+side*28
+				var nm="—"
+				var col=MUTE
+				if id>=0:
+					nm=T("you").capitalize() if id==0 else b.name_of(id)
+					col=GOLD if id==0 else INK
+					if m["winner"]!=-1 and m["winner"]!=id: col=MUTE
+				game.label(Vector2(rect.position.x+14,y),nm,18,col,220)
+			if r<b.ROUNDS-1:
+				game.draw_line(Vector2(rect.end.x,cy),Vector2(rect.end.x+30,cy),Color("#42554d"))
+	var opp=b.opponent()
+	if opp>=0 and game.tour_round>=0:
+		game.label(Vector2(678,606),b.name_of(opp)+" · "+T("lv%d"%game.level),17,INK,300)
+	button(Rect2(678,520,300,64),T("tour_play")%(game.tour_round+1),func(): game.play_round(),true,true,22)
 
 func draw_profile():
 	header(T("profile"),true)
