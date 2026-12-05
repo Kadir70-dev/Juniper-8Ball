@@ -5,6 +5,10 @@ const ONLINE_UI = preload("res://online_ui.gd")
 const DRIVER = preload("res://online_driver.gd")
 const SFX = preload("res://sfx.gd")
 const FX = preload("res://fx.gd")
+const AIMGUIDE = preload("res://aimguide.gd")
+const PROFILE = preload("res://profile.gd")
+const MENU = preload("res://menu.gd")
+const CLOCK = 30.0   # seconds to take a shot in a venue match
 const SETTINGS = "user://settings.cfg"
 const REPLAY_EXPECTED = "9385aa2e0f1c1817"  # digest for simulation version REPLAY_VERSION; update with every replay-affecting change
 const REPLAY_VERSION = 10
@@ -61,6 +65,14 @@ var old_first = -1
 var rack_confirm = false
 var font: Font = ThemeDB.fallback_font
 var online = null   # online play (online_ui.gd); null until the scene is ready
+var profile = null  # local progression (profile.gd)
+var menu = null     # home, venue, profile and shop screens (menu.gd)
+var screen = "table"   # "home", "venues", "profile", "shop" or "table"
+var venue_id = ""   # the venue of the current computer match ("" = free play, practice, two players, online)
+var reward: Dictionary = {}
+var shot_clock = CLOCK
+var visit_pots = 0
+var best_visit = 0
 
 static func make_font() -> Font:
 	var base=FontFile.new()
@@ -147,7 +159,11 @@ func _ready():
 	fx.reduced=OS.get_environment("JUNIPER_REDUCED_MOTION")!=""
 	reset_game()
 	online=ONLINE_UI.new(self)
+	profile=PROFILE.new()
+	menu=MENU.new(self)
+	profile.claim_refill(menu.today())
 	if not ONLINE.load_saved().is_empty(): online.open()   # a saved seat: take it back
+	elif DisplayServer.get_name()!="headless" and not OS.get_cmdline_user_args().has("--table"): screen="home"
 	if OS.is_debug_build() and ONLINE_UI.arg("drive")!="": add_child(DRIVER.new(self))
 
 func read(field:int,i:int=0) -> float:
@@ -176,6 +192,65 @@ func cleared() -> bool:
 		if i!=8 and kind(i)==groups[turn] and read(2,i)<0: return false
 	return true
 
+# ---- menu flow, venue matches, shot clock and rewards ---------------------------------------------------------------------
+# mode: "practice", "two", "cpu" (venue "" = free play) or "online".
+func start_match(mode:String,venue:String=""):
+	if online!=null and online.active and mode!="online": online.close()
+	venue_id=""
+	practice=(mode=="practice")
+	cpu=(mode=="cpu")
+	if mode=="cpu" and venue!="":
+		if not profile.enter(venue):
+			menu.say(T("need_coins"))
+			return
+		venue_id=venue
+		level=MENU.VENUE_LEVEL[venue]
+		menu.say(T("entry_paid")%profile.venue(venue)["fee"])
+	reset_game()
+	screen="table"
+	if mode=="online": online.open()
+	set_lang(lang)
+
+func clock_on() -> bool:
+	return venue_id!="" and cpu and winner<0 and not running and not hand
+
+func time_up():
+	shot_clock=CLOCK
+	turn=1-turn
+	hand=true
+	called=-1
+	spin=0
+	vert=0
+	visit_pots=0
+	say([["time_up",-1],["foul_tail",turn]]," · ")
+	profile.record_foul() if turn==1 else null
+	outcome_fx(true,true)
+	cpu_delay=.55
+	queue_redraw()
+
+# Leave for the home screen. Quitting a venue match that has started counts as a loss.
+func leave_match():
+	if is_online(): online.leave()
+	elif cpu and winner<0 and shots>0:
+		reward=profile.record_result(false,venue_id,best_visit)
+		venue_id=""
+	screen="home"
+	reward={}
+	queue_redraw()
+
+func rematch():
+	if venue_id!="" and not profile.enter(venue_id):
+		menu.say(T("need_coins"))
+		screen="home"
+		return
+	reset_game()
+
+# A computer match was decided: pay xp, coins and achievements. Two-player, practice and online games pay nothing.
+func finish_match():
+	if not cpu or practice or is_online(): return
+	reward=profile.record_result(winner==0,venue_id,best_visit)
+	for a in reward["ach"]: menu.say(T("ach_unlocked")%T("ach_"+a))
+
 func reset_game():
 	engine.call(0)
 	turn=0
@@ -191,6 +266,10 @@ func reset_game():
 	spin=0
 	vert=0
 	rack_confirm=false
+	reward={}
+	shot_clock=CLOCK
+	visit_pots=0
+	best_visit=0
 	say([["intro",0]])
 	queue_redraw()
 
@@ -304,6 +383,9 @@ func resolve_shot():
 		resolve_practice(scratch)
 		return
 	var bad_break=opening and not made and read(6)<4
+	if cpu and not practice and turn==0:
+		profile.record_pot(pots.size()-(1 if scratch else 0))
+		if opening and made: for a in profile.record_break_pot(): menu.say(T("ach_unlocked")%T("ach_"+a))
 	var wrong=first<1
 	if not opening and first>0:
 		wrong=(first!=8 if on_black else (first==8 or (groups[turn]!=0 and kind(first)!=groups[turn])))
@@ -311,6 +393,7 @@ func resolve_shot():
 	if 8 in pots and not opening:
 		winner=turn if on_black and not foul and called==int(read(2,8)) else 1-turn
 		say([["wins_rack",winner]])
+		finish_match()
 		outcome_fx(false,false)
 		queue_redraw()
 		return
@@ -324,7 +407,13 @@ func resolve_shot():
 	var keep=false
 	for i in pots:
 		if i>0 and (opening or kind(i)==groups[turn]): keep=true
-	if foul or not keep: turn=1-turn
+	if turn==0 and not foul and keep:
+		visit_pots+=pots.size()
+		best_visit=maxi(best_visit,visit_pots)
+	if foul or not keep:
+		turn=1-turn
+		visit_pots=0
+	shot_clock=CLOCK
 	opening=false
 	hand=foul
 	called=-1
@@ -366,12 +455,14 @@ func resolve_practice(scratch:bool):
 	queue_redraw()
 
 func _process(delta):
+	if menu!=null: menu.process(delta)
 	if online!=null: online.process(delta)
 	if fx!=null:
 		fx.update(delta)
 		if fx.active(): queue_redraw()
 
 func _physics_process(delta):
+	if screen!="table": return
 	if dragging=="nudge" and not running:
 		nudge_hold+=delta
 		if nudge_hold>.3:
@@ -389,6 +480,10 @@ func _physics_process(delta):
 		if read(3)==0:
 			if is_online(): online.finish()
 			else: resolve_shot()
+		queue_redraw()
+	elif clock_on() and not locked() and not help and not rack_confirm:
+		shot_clock-=delta
+		if shot_clock<=0: time_up()
 		queue_redraw()
 	elif cpu and turn==1 and winner<0 and not help and not rack_confirm:
 		cpu_delay-=delta
@@ -455,6 +550,11 @@ func auto_shot():
 	shoot()
 
 func _unhandled_input(event):
+	if screen!="table":
+		if event is InputEventKey and event.pressed and event.keycode==KEY_ESCAPE and screen!="home": screen="home"
+		if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT and event.pressed: click(event.position)
+		queue_redraw()
+		return
 	if event is InputEventKey and event.pressed and not event.echo:
 		if event.keycode==KEY_ESCAPE:
 			help=false
@@ -485,6 +585,9 @@ func adjust(p:Vector2):
 	queue_redraw()
 
 func click(p:Vector2):
+	if screen!="table":
+		menu.click(p)
+		return
 	if fx!=null and not running: fx.ring(p,Color(1,1,1,.4),3,24,0.28,2.0)
 	if not replay_lines.is_empty():
 		replay_lines=[]
@@ -500,6 +603,8 @@ func click(p:Vector2):
 			if is_online(): online.leave()
 			else: reset_game()
 		rack_confirm=false
+	elif p.y<56 and p.x<270:
+		leave_match()
 	elif p.y<56 and p.x>906:
 		help=true
 		if sfx!=null: sfx.ui()
@@ -513,7 +618,7 @@ func click(p:Vector2):
 	elif p.y<56 and p.x>395 and p.x<=485:
 		if sfx!=null: sfx.ui()
 		set_lang(I18N.LANGS[(I18N.LANGS.find(lang)+1)%I18N.LANGS.size()])
-	elif p.y<56 and p.x>485 and shots==0:
+	elif p.y<56 and p.x>485 and shots==0 and venue_id=="":
 		if sfx!=null: sfx.ui()
 		# Two players, Practice, then the four computer levels.
 		if is_online():
@@ -533,7 +638,7 @@ func click(p:Vector2):
 	elif winner>=0:
 		if Rect2(400,335,240,65).has_point(p):
 			if is_online(): online.leave()
-			else: reset_game()
+			else: rematch()
 	elif not running and not locked():
 		if Rect2(770,605,171,60).has_point(p): shoot()
 		elif Rect2(676,612,44,48).has_point(p) or Rect2(724,612,44,48).has_point(p):
@@ -599,9 +704,12 @@ func draw_ball(i:int,p:Vector2):
 	draw_circle(p+Vector2(-3.7,-4.4),2.1,Color(1,1,1,.52),true,-1,true)
 
 func _draw():
+	if screen!="table":
+		menu.draw()
+		return
 	draw_rect(Rect2(0,0,1040,690),Color("#101e1e"))
 	if fx!=null: draw_set_transform(fx.shake_offset())
-	label(Vector2(58,38),"JUNIPER   /   BILLIARD CLUB",20,GOLD)
+	label(Vector2(58,38),"‹  "+T("menu"),20,GOLD,200)
 	label(Vector2(400,37),T("lang"),15,GOLD,80)
 	label(Vector2(490,37),mode_text(),15,INK if shots==0 else MUTE,196)
 	label(Vector2(697,37),T("new_rack"),15,INK,105)
@@ -612,7 +720,11 @@ func _draw():
 		if practice and i==1: continue
 		var x=100+i*505
 		label(Vector2(x,100),player(i),25,GOLD if turn==i else INK,150)
-		if turn==i and winner<0: draw_line(Vector2(x,109),Vector2(x+150,109),GOLD,2.5)   # whose turn it is
+		if turn==i and winner<0:
+			draw_line(Vector2(x,109),Vector2(x+150,109),GOLD,2.5)   # whose turn it is
+			if venue_id!="" and not locked():
+				var left=clampf(shot_clock/CLOCK,0.0,1.0)
+				draw_line(Vector2(x,114),Vector2(x+150*left,114),Color("#d9634e") if shot_clock<=8.0 else Color("#7fb88a"),3)
 		var group=T(["open","solids","stripes"][groups[i]])
 		label(Vector2(x+160,98),group,14,MUTE,68)
 		if groups[i]:
@@ -623,7 +735,7 @@ func _draw():
 	panel(Rect2(88,118,864,464),Color("#825738"),25)
 	panel(Rect2(93,123,854,454),Color("#513527"),21)
 	panel(Rect2(102,132,836,436),Color("#246351"),15)
-	draw_rect(Rect2(ORIGIN,Vector2(800,400)),Color("#237963"))
+	draw_rect(Rect2(ORIGIN,Vector2(800,400)),profile.cloth_color())
 	draw_line(ORIGIN+Vector2(200,0),ORIGIN+Vector2(200,400),Color(1,1,1,.08),1)
 	for h in 6:
 		var p=ORIGIN+HOLES[h]
@@ -638,28 +750,29 @@ func _draw():
 	if not running and not hand and winner<0 and not (is_online() and online.hide_cue()):
 		var v=Vector2.from_angle(aim)
 		var q=ORIGIN+pos(0)
-		var length=170.
+		var on_table=[]
 		for i in range(1,16):
-			if read(2,i)>=0: continue
-			var rel=pos(i)-pos(0)
-			var lateral=absf(rel.cross(v))
-			if rel.dot(v)>0 and lateral<20:
-				length=minf(length,rel.dot(v)-sqrt(400-lateral*lateral))
-		for axis in 2:
-			if absf(v[axis])>.001:
-				var edge=(800 if axis==0 else 400) if v[axis]>0 else 0
-				length=minf(length,(edge-pos(0)[axis])/v[axis])
-		if length>12: draw_dashed_line(q+v*11,q+v*length,Color(1,1,1,.57),1.5,6,true)
-		draw_line(q-v*16,q-v*minf(102,20+power*85),Color("#d1ae79"),4,true)
-		draw_line(q-v*14,q-v*18,Color("#9bcbd4"),4,true)
+			if read(2,i)<0: on_table.append({"id":i,"p":pos(i)})
+		var g=AIMGUIDE.compute(pos(0),v,on_table)
+		var white=Color(1,1,1,.62)
+		if g["kind"]=="ball":
+			draw_dashed_line(q+v*11,ORIGIN+g["ghost"],white,1.5,6,true)
+			draw_arc(ORIGIN+g["ghost"],10,0,TAU,32,white,1.5,true)
+			draw_line(ORIGIN+pos(g["id"]),ORIGIN+g["obj_end"],Color(1,1,1,.8),2.0,true)
+			if g["cue_dir"]!=Vector2.ZERO: draw_line(ORIGIN+g["ghost"],ORIGIN+g["cue_end"],Color(1,1,1,.4),1.5,true)
+		else:
+			draw_dashed_line(q+v*11,ORIGIN+g["end"],white,1.5,6,true)
+			draw_line(ORIGIN+g["end"],ORIGIN+g["bounce_end"],Color(1,1,1,.3),1.2,true)
+		draw_line(q-v*16,q-v*minf(102,20+power*85),profile.cue_color(),4,true)
+		draw_line(q-v*14,q-v*18,profile.cue_tip(),4,true)
 	if fx!=null:
 		var lunge=fx.cue_lunge()
 		if lunge>=0.0 and running:
 			var dir=Vector2.from_angle(fx.strike_aim)
 			var tip=16.0+(minf(102.0,20.0+fx.strike_power*85.0)-16.0)*lunge
 			var base=ORIGIN+pos(0) if lunge>0.02 else ORIGIN+pos(0)
-			draw_line(base-dir*(tip+170.0),base-dir*tip,Color("#d1ae79"),4,true)
-			draw_line(base-dir*(tip+2.0),base-dir*tip,Color("#9bcbd4"),4,true)
+			draw_line(base-dir*(tip+170.0),base-dir*tip,profile.cue_color(),4,true)
+			draw_line(base-dir*(tip+2.0),base-dir*tip,profile.cue_tip(),4,true)
 		fx.draw(self,font)
 	label(Vector2(100,604),note,16,GOLD,650)
 	label(Vector2(100,642),T("power"),16,INK,80)
@@ -704,5 +817,6 @@ func _draw():
 			label(Vector2(290,314),T("wins")%player(winner),32,INK,460,true)
 			panel(Rect2(400,335,240,59),GOLD,8)
 			label(Vector2(400,373),T("back" if is_online() else "rematch"),22,Color("#182820"),240,true)
+			menu.draw_reward()
 	if online!=null: online.draw()
 	if fx!=null: fx.draw_top(self)

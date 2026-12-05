@@ -18,3 +18,6 @@ g++ -std=c++20 -O2 -ffp-contract=off -shared -fPIC physics/pool.cpp physics/adap
 sleep 1
 DISPLAY=":$display" XDG_DATA_HOME="$tmp/data" JUNIPER_SHOTS="$out" timeout 180 "$engine" --path "$tmp/client" --resolution 1040x690 -s res://fx_proof.gd 2>&1 | grep -v "^$" | tail -5
 ls "$out"
+
+DISPLAY=":$display" XDG_DATA_HOME="$tmp/data" JUNIPER_SHOTS="$out" timeout 180 "$engine" --path "$tmp/client" --resolution 1040x690 -s res://menu_proof.gd 2>&1 | grep -v "^$" | tail -5
+ls "$out"

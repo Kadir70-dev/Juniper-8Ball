@@ -6,6 +6,7 @@ func run():
 	var out=OS.get_cmdline_user_args()[0]
 	var game=load("res://Table.tscn").instantiate()
 	root.add_child(game)
+	game.screen="table"
 	game.sound=false
 	game.help=false
 	game.set_physics_process(false)

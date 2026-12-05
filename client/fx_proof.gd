@@ -19,6 +19,7 @@ func run():
 	DirAccess.make_dir_recursive_absolute(out)
 	var game=load("res://Table.tscn").instantiate()
 	root.add_child(game)
+	game.screen="table"
 	game.help=false
 	game.sound=false
 	game.set_physics_process(false)

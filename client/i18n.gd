@@ -1,5 +1,6 @@
 extends RefCounted
 # UI strings for Juniper. Translations other than English are drafts and need review by native speakers.
+const MENU = preload("res://i18n_menu.gd")
 const LANGS = ["en","hi","ur","bn","ar"]
 const RTL = ["ur","ar"]
 const S = {
@@ -161,7 +162,9 @@ const S = {
 }
 static func text(lang:String,key:String) -> String:
 	var table=S.get(lang,S["en"])
-	return table.get(key,S["en"].get(key,key))
+	if table.has(key): return table[key]
+	var menu=MENU.S.get(lang,MENU.S["en"])
+	return menu.get(key,MENU.S["en"].get(key,S["en"].get(key,key)))
 static func is_rtl(lang:String) -> bool:
 	return lang in RTL
 static func from_locale(locale:String) -> String:

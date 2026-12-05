@@ -1,0 +1,68 @@
+extends SceneTree
+const PROFILE = preload("res://profile.gd")
+var failures=0
+func check(ok:bool,msg:String):
+	if not ok:
+		failures+=1
+		print("FAIL ",msg)
+func _initialize():
+	call_deferred("run")
+func run():
+	var path="user://profile_test.cfg"
+	DirAccess.remove_absolute(path)
+	var p=PROFILE.new(path)
+	check(p.d["coins"]==500 and p.level()==1,"new profile starts with 500 coins at level 1")
+	check(PROFILE.level_for(0)==1 and PROFILE.level_for(49)==1 and PROFILE.level_for(50)==2 and PROFILE.level_for(200)==3,"level thresholds")
+	check(p.level_progress()==0.0,"progress at zero xp")
+	# venues
+	check(not p.can_enter("club"),"club is locked at level 1")
+	check(p.can_enter("cafe") and p.enter("cafe") and p.d["coins"]==450,"cafe costs 50")
+	var coins=p.d["coins"]
+	check(not p.enter("royal") and p.d["coins"]==coins,"a locked venue charges nothing")
+	check(not p.enter("nope"),"unknown venue refused")
+	# result: win pays the prize, xp, unlocks first_win
+	var r=p.record_result(true,"cafe")
+	check(r["coins"]==90 and r["xp"]==60 and r["ach"].has("first_win"),"win result "+str(r))
+	check(p.d["coins"]==450+90+50,"coins include prize and achievement")
+	check(p.d["wins"]==1 and p.d["streak"]==1 and p.d["played"]==1,"stats after a win")
+	r=p.record_result(false,"cafe")
+	check(r["coins"]==0 and r["xp"]==20 and p.d["streak"]==0 and p.d["losses"]==1,"a loss pays xp only and resets the streak")
+	# streak achievement and bonus xp
+	for i in 3: r=p.record_result(true,"")
+	check(p.d["streak"]==3 and p.d["ach"].has("streak3") and p.d["ach"].has("win3"),"three wins in a row")
+	check(p.d["best_streak"]==3,"best streak")
+	check(r["xp"]==60+20,"streak bonus xp is 10 per previous win")
+	check(not p.unlock("first_win").size()>0,"an achievement pays once")
+	# daily reward ladder
+	var q=PROFILE.new("user://profile_test2.cfg")
+	q.reset()
+	check(q.claim_daily("2026-12-05","2026-12-04")==50,"first daily is 50")
+	check(q.claim_daily("2026-12-05","2026-12-04")==0,"daily only once a day")
+	check(q.claim_daily("2026-12-06","2026-12-05")==75,"next day continues the ladder")
+	check(q.claim_daily("2026-12-09","2026-12-08")==50,"a missed day restarts the ladder")
+	for day in range(10,16): q.claim_daily("2026-12-%02d"%day,"2026-12-%02d"%(day-1))
+	check(q.d["daily_day"]==7 or q.d["daily_day"]==1,"ladder wraps after day 7")
+	# refill only when broke, once a day
+	q.d["coins"]=10
+	check(q.claim_refill("2026-12-20")==100 and q.claim_refill("2026-12-20")==0,"refill once a day")
+	q.d["coins"]=500
+	check(q.claim_refill("2026-12-21")==0,"no refill when the player can afford a game")
+	# shop
+	var s=PROFILE.new("user://profile_test3.cfg")
+	s.reset()
+	check(not s.buy("cue","ruby"),"ruby needs level 4")
+	s.d["xp"]=50*9
+	s.d["coins"]=1000
+	check(s.buy("cue","ruby") and s.d["coins"]==100 and s.d["owned_cues"].has("ruby"),"buy ruby")
+	check(not s.buy("cue","ruby"),"cannot buy twice")
+	check(s.equip("cue","ruby") and s.cue_color()==Color("#bc4544"),"equip ruby")
+	check(not s.equip("cue","gold"),"cannot equip what is not owned")
+	check(not s.buy("cue","gold"),"cannot afford gold")
+	# persistence
+	s.save()
+	var s2=PROFILE.new("user://profile_test3.cfg")
+	check(s2.d["cue"]=="ruby" and s2.d["coins"]==100 and s2.level()==s.level(),"saved profile reloads")
+	check(PROFILE.new("user://missing_profile.cfg").d["coins"]==500,"missing file gives defaults")
+	for f in ["profile_test","profile_test2","profile_test3"]: DirAccess.remove_absolute("user://%s.cfg"%f)
+	print("Profile fixture failures: ",failures)
+	quit()
