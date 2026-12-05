@@ -47,6 +47,27 @@ func run():
 	bad.id=a.id
 	bad.secret="wrong"
 	check(not await bad.login() and bad.status=="acc_error" and bad.token=="","a wrong secret does not sign in (%s)"%bad.status)
+	# friends and an invitation to a private room
+	var ana_token=a.token
+	var ben=ACCOUNT.new()
+	root.add_child(ben)
+	ben.base=a.base
+	check(await ben.register_account("Ben","as"),"register Ben")
+	a.token=ana_token
+	check(await a.load_friends() and a.friend_code.length()==10,"friend code %s"%a.friend_code)
+	check(await ben.add_friend(a.friend_code) and ben.friends.size()==1 and ben.friends[0]["status"]=="outgoing","Ben asks Ana by code")
+	check(await a.load_friends() and a.friends[0]["status"]=="incoming","Ana sees the request")
+	check(await a.add_friend(ben.id.substr(0,12)) and a.friends[0]["status"]=="friends","Ana accepts")
+	check(await a.load_friends() and a.friends[0]["online"],"Ben shows as online to Ana")
+	var room=await a.invite(ben.id,9)
+	check(room.begins_with("F") and room.length()==6,"Ana invites Ben to 9-ball: room %s"%room)
+	check(await ben.load_invites() and ben.invites.size()==1 and ben.invites[0]["room"]==room and int(ben.invites[0]["game"])==9,"Ben sees the invitation")
+	var ben_token=ben.token
+	check(await ben.logout(),"Ben logs out")
+	ben.token=ben_token
+	var after=await ben.call_api(HTTPClient.METHOD_GET,"/me",null,true)
+	check(after["code"]==401,"Ben's old token no longer reads /me (%d)"%after["code"])
+	ben.forget()
 	a.forget()
 	print("Account fixture failures: ",failures)
 	quit(1 if failures else 0)

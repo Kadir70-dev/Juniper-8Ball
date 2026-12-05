@@ -3,8 +3,11 @@ package api
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"juniper/server/kv"
 	"log"
 	"net"
 	"net/http"
@@ -20,6 +23,8 @@ import (
 const TokenTTL = 24 * time.Hour
 
 type API struct {
+	KV     kv.Store // presence and revoked sessions (memory unless JUNIPER_REDIS_ADDR)
+	inv    *limiter
 	Store  *account.Store
 	Signer *account.Signer
 	Log    *log.Logger
@@ -29,18 +34,24 @@ type API struct {
 }
 
 func New(store *account.Store, signer *account.Signer, logger *log.Logger) *API {
-	return &API{Store: store, Signer: signer, Log: logger,
-		reg: newLimiter(5, time.Minute), login: newLimiter(20, time.Minute), read: newLimiter(120, time.Minute)}
+	return &API{Store: store, Signer: signer, Log: logger, KV: kv.NewMemory(),
+		reg: newLimiter(5, time.Minute), login: newLimiter(20, time.Minute), read: newLimiter(120, time.Minute), inv: newLimiter(10, time.Minute)}
 }
 
 // Routes returns the handlers to mount next to /ws.
 func (a *API) Routes() map[string]http.Handler {
 	return map[string]http.Handler{
-		"/auth/register": http.HandlerFunc(a.register),
-		"/auth/login":    http.HandlerFunc(a.loginH),
-		"/me":            http.HandlerFunc(a.me),
-		"/leaderboard":   http.HandlerFunc(a.leaderboard),
-		"/healthz":       http.HandlerFunc(a.health),
+		"/auth/register":  http.HandlerFunc(a.register),
+		"/auth/login":     http.HandlerFunc(a.loginH),
+		"/me":             http.HandlerFunc(a.me),
+		"/leaderboard":    http.HandlerFunc(a.leaderboard),
+		"/healthz":        http.HandlerFunc(a.health),
+		"/auth/logout":    http.HandlerFunc(a.logout),
+		"/friends":        http.HandlerFunc(a.friends),
+		"/friends/add":    http.HandlerFunc(a.friendAdd),
+		"/friends/remove": http.HandlerFunc(a.friendRemove),
+		"/invite":         http.HandlerFunc(a.invite),
+		"/invites":        http.HandlerFunc(a.invites),
 	}
 }
 
@@ -50,6 +61,10 @@ func (a *API) Authenticate(tok string) (room.Identity, error) {
 	if err != nil {
 		return room.Identity{}, err
 	}
+	if kv.Revoked(a.KV, tokenID(tok)) {
+		return room.Identity{}, account.ErrAuth
+	}
+	kv.Seen(a.KV, id)
 	p, err := a.Store.Get(context.Background(), id)
 	if err != nil {
 		return room.Identity{}, err
@@ -166,7 +181,7 @@ func (a *API) Who(r *http.Request) (string, bool) {
 		return "", false
 	}
 	id, err := a.Signer.Verify(h[7:])
-	return id, err == nil
+	return id, err == nil && !kv.Revoked(a.KV, tokenID(h[7:]))
 }
 
 func (a *API) me(w http.ResponseWriter, r *http.Request) {
@@ -236,4 +251,10 @@ func (l *limiter) allow(key string) bool {
 	}
 	b.n++
 	return b.n <= l.max
+}
+
+func randomHex() string {
+	b := make([]byte, 8)
+	rand.Read(b)
+	return hex.EncodeToString(b)
 }

@@ -12,6 +12,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"juniper/server/kv"
 	"log"
 	"net"
 	"net/http"
@@ -44,7 +45,8 @@ type Server struct {
 	TurnTime     time.Duration
 	AbandonAfter time.Duration
 	queue        queue
-	queue9       queue // quick match for 9-ball (GET /queue?game=9)
+	queue9       queue    // quick match for 9-ball (GET /queue?game=9)
+	KV           kv.Store // when set, quick match pairs through it (Redis shares the queue between processes)
 	wg           sync.WaitGroup
 	// Auth, when set, makes /ws require a valid session token: the seat is bound to the returned player id and display name.
 	// Results, when set, receives every finished rack (rating, coins and history are decided there, not by clients).

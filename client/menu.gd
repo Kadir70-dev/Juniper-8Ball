@@ -56,6 +56,7 @@ func header(title:String, back:bool):
 func go_home():
 	game.screen="home"
 	if name_edit!=null: name_edit.visible=false
+	if code_edit!=null: code_edit.visible=false
 
 func wallet(x:float, y:float):
 	var pr=game.profile
@@ -78,6 +79,7 @@ func draw():
 		"missions": draw_missions()
 		"account": draw_account()
 		"leaders": draw_leaders()
+		"friends": draw_friends()
 	if toast!="":
 		game.panel(Rect2(270,622,500,44),Color("#0b1514"),10)
 		game.label(Vector2(270,650),toast,17,GOLD,480,true)
@@ -202,6 +204,7 @@ func draw_account():
 			game.label(Vector2(x,340),str(stats[i][1]),30,INK,200)
 		button(Rect2(80,400,220,48),T("leaderboard"),open_leaders,true,true,18)
 		button(Rect2(320,400,220,48),T("acc_signout"),sign_out,false,true,18)
+		button(Rect2(560,400,220,48),T("friends"),open_friends,true,true,18)
 	game.label(Vector2(80,470),acc_status(a),16,GOLD,860)
 	game.label(Vector2(58,560),T("acc_note"),14,MUTE,920)
 
@@ -225,6 +228,80 @@ func draw_leaders():
 		game.label(Vector2(700,y),str(row.get("rating","")),17,c,100)
 		game.label(Vector2(820,y),T("acc_games_n")%int(row.get("games",0)),15,MUTE,140)
 	if a.board.is_empty(): game.label(Vector2(80,260),acc_status(a) if acc_status(a)!="" else T("lb_empty"),17,MUTE,860)
+
+# ---- friends, invitations and private matches --------------------------------------------------------------------------
+var code_edit: LineEdit = null
+var friends_game = 8
+
+func show_code_edit(on:bool):
+	if code_edit==null:
+		code_edit=LineEdit.new()
+		code_edit.add_theme_font_override("font",game.font)
+		code_edit.add_theme_font_size_override("font_size",18)
+		code_edit.max_length=32
+		code_edit.position=Vector2(58,172)
+		code_edit.size=Vector2(300,40)
+		code_edit.placeholder_text="Friend code"
+		game.add_child(code_edit)
+	code_edit.visible=on
+
+func open_friends():
+	show_name_edit(false)
+	game.screen="friends"
+	var a=acc()
+	if not a.signed_up():
+		open_account()
+		return
+	show_code_edit(true)
+	await a.load_friends()
+	await a.load_invites()
+	game.queue_redraw()
+
+func add_friend():
+	if await game.account.add_friend(code_edit.text): code_edit.text=""
+	game.queue_redraw()
+
+# Both sides end up in the same private room through the normal online flow.
+func join_private(room:String, g:int):
+	show_code_edit(false)
+	game.start_match("online")
+	game.online.game=g
+	game.online.connect_to(room)
+
+func invite_friend(fid:String):
+	var room=await game.account.invite(fid,friends_game)
+	if room!="": join_private(room,friends_game)
+	game.queue_redraw()
+
+func draw_friends():
+	header(T("friends"),true)
+	var a=game.account
+	button(Rect2(370,172,150,40),T("fr_add"),add_friend,true,true,16)
+	game.label(Vector2(540,198),T("fr_your_code")+"  "+a.friend_code.to_upper(),17,GOLD,300)
+	button(Rect2(860,172,122,40),T("mode_nine" if friends_game==9 else "mode_eight"),func(): friends_game=17-friends_game,false,true,15)
+	var y=228
+	for inv in a.invites:
+		game.panel(Rect2(58,y,924,44),Color("#2c4a41"),10)
+		game.label(Vector2(76,y+29),T("fr_invites")%[str(inv.get("name","")),(T("mode_nine") if int(inv.get("game",8))==9 else T("mode_eight"))],17,INK,640)
+		var room=str(inv["room"])
+		var g=int(inv.get("game",8))
+		button(Rect2(822,y+4,150,36),T("join_room"),func(): join_private(room,g),true,true,15)
+		y+=52
+	game.panel(Rect2(58,y,924,600-y),CARD,14)
+	for i in mini(a.friends.size(),8):
+		var f=a.friends[i]
+		var ry=y+16+i*44
+		game.draw_circle(Vector2(80,ry+16),6,Color("#7fb88a") if f.get("online",false) else Color("#31463f"),true,-1,true)
+		game.label(Vector2(98,ry+22),str(f["name"]),18,INK,300)
+		game.label(Vector2(420,ry+22),str(f.get("rating","")),16,MUTE,80)
+		var fid=str(f["id"])
+		match str(f["status"]):
+			"friends": button(Rect2(560,ry,180,34),T("fr_invite"),func(): invite_friend(fid),true,true,15)
+			"incoming": button(Rect2(560,ry,180,34),T("fr_accept"),func(): game.account.add_friend(fid.substr(0,12)),true,true,15)
+			_: game.label(Vector2(560,ry+22),T("fr_pending"),15,MUTE,180)
+		button(Rect2(760,ry,180,34),T("fr_remove"),func(): game.account.remove_friend(fid),false,true,15)
+	if a.friends.is_empty(): game.label(Vector2(80,y+40),T("fr_none"),16,MUTE,860)
+	game.label(Vector2(58,640),acc_status(a),15,GOLD,920)
 
 func open_missions():
 	game.profile.refresh_missions(today())
@@ -306,6 +383,7 @@ func draw_profile():
 		game.draw_circle(Vector2(674,y+21),9,GOLD if got else Color("#31463f"),true,-1,true)
 		game.label(Vector2(692,y+27),T("ach_"+a["id"]),16,INK if got else MUTE,200)
 		game.label(Vector2(895,y+27),"+%d"%a["coins"],15,GOLD if got else MUTE,80)
+	button(Rect2(478,560,160,44),T("friends"),open_friends,false,true,17)
 	button(Rect2(650,560,160,44),T("account"),open_account,false,true,17)
 	button(Rect2(822,560,160,44),T("leaderboard"),open_leaders,false,true,17)
 	game.label(Vector2(58,610),T("virtual"),14,MUTE,900)

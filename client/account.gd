@@ -114,3 +114,52 @@ func load_board(reg:String) -> bool:
 	board_region=reg
 	status="ok"
 	return true
+
+# ---- friends and invitations --------------------------------------------------------------------------------------------
+var friends: Array = []     # {id, name, rating, status: friends|incoming|outgoing, online}
+var friend_code = ""        # my code to give to friends (start of my player id)
+var invites: Array = []     # {id, from, name, room, game, expires}
+
+func authed(method:int, path:String, body=null) -> Dictionary:
+	if token=="" and not await login(): return {"code":401,"data":null}
+	var r=await call_api(method,path,body,true)
+	if r["code"]==401 and await login(): r=await call_api(method,path,body,true)
+	return r
+
+func load_friends() -> bool:
+	var r=await authed(HTTPClient.METHOD_GET,"/friends")
+	if r["code"]!=200: return fail(r["code"])
+	friends=r["data"]["friends"]
+	friend_code=r["data"]["code"]
+	status="ok"
+	return true
+
+func add_friend(code:String) -> bool:
+	var r=await authed(HTTPClient.METHOD_POST,"/friends/add",{"Code":code})
+	if r["code"]!=200: return fail(r["code"])
+	return await load_friends()
+
+func remove_friend(fid:String) -> bool:
+	var r=await authed(HTTPClient.METHOD_POST,"/friends/remove",{"ID":fid})
+	if r["code"]!=200: return fail(r["code"])
+	return await load_friends()
+
+# Returns the private room code to join, or "" on failure.
+func invite(fid:String, game:int) -> String:
+	var r=await authed(HTTPClient.METHOD_POST,"/invite",{"ID":fid,"Game":game})
+	if r["code"]!=201:
+		fail(r["code"])
+		return ""
+	status="ok"
+	return r["data"]["room"]
+
+func load_invites() -> bool:
+	var r=await authed(HTTPClient.METHOD_GET,"/invites")
+	if r["code"]!=200: return fail(r["code"])
+	invites=r["data"]["invites"]
+	return true
+
+func logout() -> bool:
+	var r=await call_api(HTTPClient.METHOD_POST,"/auth/logout",null,true)
+	token=""
+	return r["code"]==200

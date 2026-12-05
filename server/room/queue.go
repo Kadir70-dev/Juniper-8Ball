@@ -71,11 +71,18 @@ func (s *Server) handleQueue(w http.ResponseWriter, r *http.Request) {
 	if secs <= 0 || secs > 60 {
 		secs = 25
 	}
-	q := &s.queue
+	game := "8"
 	if r.URL.Query().Get("game") == "9" {
-		q = &s.queue9
+		game = "9"
 	}
-	code := q.Match(time.Duration(secs)*time.Second, r.Context().Done())
+	var code string
+	if s.KV != nil { // shared queue (Redis) when configured: players on different server processes can be paired
+		code, _ = s.KV.Pair(game, time.Duration(secs)*time.Second, newCode)
+	} else if game == "9" {
+		code = s.queue9.Match(time.Duration(secs)*time.Second, r.Context().Done())
+	} else {
+		code = s.queue.Match(time.Duration(secs)*time.Second, r.Context().Done())
+	}
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Access-Control-Allow-Origin", "*")
 	json.NewEncoder(w).Encode(map[string]string{"room": code})

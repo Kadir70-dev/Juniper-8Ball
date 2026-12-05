@@ -4,6 +4,7 @@ package main
 
 import (
 	"context"
+	"juniper/server/kv"
 
 	"flag"
 	"fmt"
@@ -45,6 +46,18 @@ func main() {
 	srv.TLSCert, srv.TLSKey = *tlsCert, *tlsKey
 	// Accounts: JUNIPER_DB_URL (PostgreSQL) and JUNIPER_SIGNING_KEY (at least 32 characters) switch on authenticated play,
 	// the ledger, ratings and the leaderboard. Without them the server runs anonymously, as before.
+	// JUNIPER_REDIS_ADDR (host:port) shares presence, revoked sessions and the quick-match queue between processes.
+	var shared kv.Store
+	if addr := os.Getenv("JUNIPER_REDIS_ADDR"); addr != "" {
+		r, err := kv.NewRedis(addr)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "redis:", err)
+			os.Exit(1)
+		}
+		shared = r
+		srv.KV = r
+		fmt.Println("shared state in Redis", addr)
+	}
 	if dbURL := os.Getenv("JUNIPER_DB_URL"); dbURL != "" {
 		key := os.Getenv("JUNIPER_SIGNING_KEY")
 		if len(key) < 32 {
@@ -59,6 +72,9 @@ func main() {
 		defer store.Close()
 		a := api.New(store, account.NewSigner([]byte(key)), log.New(os.Stderr, "api ", log.LstdFlags))
 		srv.Auth, srv.Results, srv.Routes = a.Authenticate, a, a.Routes()
+		if shared != nil {
+			a.KV = shared
+		}
 		fmt.Println("accounts enabled (PostgreSQL)")
 	}
 	if *ws != "" {
