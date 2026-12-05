@@ -14,12 +14,18 @@ message Envelope {
     Join join = 10;      // client to server
     Rejoin rejoin = 11;
     Shot shot = 12;
+    Rematch rematch = 13;
+    Resign resign = 14;
     Joined joined = 20;  // server to client
     Start start = 21;
     Result result = 22;
     Error error = 23;
     Peer peer = 24;
     Sync sync = 25;
+    Clock clock = 26;
+    Timeout timeout = 27;
+    GameOver game_over = 28;
+    RematchState rematch_state = 29;
   }
 }
 
@@ -76,3 +82,17 @@ message Error { string code = 1; string text = 2; uint32 seq = 3; }
 message Peer { uint32 seat = 1; bool online = 2; }
 // Sent on rejoin: replay history from the rack, then the digest must equal digest.
 message Sync { string room = 1; uint32 seat = 2; repeated string players = 3; string digest = 4; uint32 sim = 5; State state = 6; repeated ShotResult history = 7; }
+
+// Added after version 1 shipped (additive, same version): shot clock, resignation, forfeits and rematch.
+message Rematch {}   // client to server: ask for another rack once this one is over; both seats must ask
+message Resign {}    // client to server: give the rack to the opponent
+// Server to client: the seat to shoot has `secs` seconds left. Sent when the clock is (re)armed and after a rejoin.
+message Clock { uint32 seat = 1; uint32 secs = 2; }
+// The shot clock ran out for `seat`: the turn passes and the opponent has ball in hand. Three in a row forfeit (GameOver).
+message Timeout { uint32 seat = 1; State state = 2; }
+// The rack ended outside the table. reason: "resign", "abandoned" (a seat stayed disconnected too long) or "timeouts".
+message GameOver { State state = 1; string reason = 2; }
+// Who has asked for a rematch; when both have, the server sends Start for the new rack (the other seat breaks).
+message RematchState { bool ready0 = 1; bool ready1 = 2; }
+// Quick match is plain HTTP on the WebSocket port, not protobuf: GET /queue?wait=SECONDS answers {"room":"ABCD"} (the same code
+// for two waiting players) or {"room":""} after the wait; both players then Join that room.

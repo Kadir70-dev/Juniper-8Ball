@@ -4,7 +4,8 @@ package proto
 
 import "juniper/server/game"
 
-// Client to server: join, rejoin, shot.   Server to client: joined, start, result, error, peer, sync.
+// Client to server: join, rejoin, shot, rematch, resign.   Server to client: joined, start, result, error, peer, sync,
+// clock, timeout, gameover, rematch_state.
 type Msg struct {
 	T       string          `json:"t"`
 	Room    string          `json:"room,omitempty"`
@@ -22,6 +23,8 @@ type Msg struct {
 	Code    string          `json:"code,omitempty"`
 	Text    string          `json:"text,omitempty"`
 	Online  bool            `json:"online"`
+	Secs    int             `json:"secs,omitempty"` // clock: seconds left for Seat
+	Ready   [2]bool         `json:"ready"`          // rematch_state: who wants a rematch
 }
 
 // StateView is the turn state a client needs to decide its next move; the server computes it, clients never re-derive rules.

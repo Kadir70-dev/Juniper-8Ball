@@ -57,6 +57,15 @@ static func xp_floor(level:int) -> int:
 
 func level() -> int: return level_for(d["xp"])
 
+# Rank title index 0..5 for a level: Rookie, Amateur, Regular, Pro, Master, Legend.
+static func rank_for(level:int) -> int:
+	if level<3: return 0
+	if level<5: return 1
+	if level<8: return 2
+	if level<11: return 3
+	if level<15: return 4
+	return 5
+
 # Progress inside the current level, 0..1.
 func level_progress() -> float:
 	var l=level()

@@ -65,6 +65,31 @@ func NewMatch() *Match {
 	return &Match{table: engine.New(), state: State{Opening: true, Winner: -1}}
 }
 
+// NewMatchFor starts a rack with the given seat breaking (rematches alternate the break).
+func NewMatchFor(breaker int) *Match {
+	m := NewMatch()
+	m.state.Turn = breaker & 1
+	return m
+}
+
+// Timeout is the shot clock running out for the seat to shoot: the turn passes and the opponent gets ball in hand. The table
+// is untouched and no history entry is made, so shot numbers and replay digests are unaffected.
+func (m *Match) Timeout() *Error {
+	if m.state.Winner >= 0 {
+		return fail(ErrGameOver, "the rack is finished")
+	}
+	m.state.Turn = 1 - m.state.Turn
+	m.state.Hand = true
+	return nil
+}
+
+// End finishes the rack for a reason outside the table (resignation, abandonment, repeated timeouts).
+func (m *Match) End(winner int) {
+	if m.state.Winner < 0 {
+		m.state.Winner = winner & 1
+	}
+}
+
 func (m *Match) Close()            { m.table.Close() }
 func (m *Match) State() State      { return m.state }
 func (m *Match) Seq() int          { return len(m.history) }

@@ -19,8 +19,9 @@ const (
 
 // Field numbers of Envelope.body.
 const (
-	fJoin, fRejoin, fShot                          = 10, 11, 12
+	fJoin, fRejoin, fShot, fRematch, fResign       = 10, 11, 12, 13, 14
 	fJoined, fStart, fResult, fError, fPeer, fSync = 20, 21, 22, 23, 24, 25
+	fClock, fTimeout, fGameOver, fRematchState     = 26, 27, 28, 29
 )
 
 type enc struct{ b []byte }
@@ -179,6 +180,30 @@ func MarshalPB(m Msg) ([]byte, error) {
 		body.str(1, m.Code)
 		body.str(2, m.Text)
 		body.u(3, uint64(m.Seq))
+	case "rematch":
+		field = fRematch
+	case "resign":
+		field = fResign
+	case "clock":
+		field = fClock
+		body.u(1, uint64(m.Seat))
+		body.u(2, uint64(m.Secs))
+	case "timeout":
+		field = fTimeout
+		body.u(1, uint64(m.Seat))
+		if m.State != nil {
+			body.sub(2, encState(m.State))
+		}
+	case "gameover":
+		field = fGameOver
+		if m.State != nil {
+			body.sub(1, encState(m.State))
+		}
+		body.str(2, m.Text)
+	case "rematch_state":
+		field = fRematchState
+		body.bl(1, m.Ready[0])
+		body.bl(2, m.Ready[1])
 	case "peer":
 		field = fPeer
 		body.u(1, uint64(m.Seat))
@@ -431,6 +456,18 @@ func decBody(m *Msg, field protowire.Number, b []byte) error {
 		m.T = "result"
 	case fError:
 		m.T = "error"
+	case fRematch:
+		m.T = "rematch"
+	case fResign:
+		m.T = "resign"
+	case fClock:
+		m.T = "clock"
+	case fTimeout:
+		m.T = "timeout"
+	case fGameOver:
+		m.T = "gameover"
+	case fRematchState:
+		m.T = "rematch_state"
 	case fPeer:
 		m.T = "peer"
 	case fSync:
@@ -518,6 +555,34 @@ func decBody(m *Msg, field protowire.Number, b []byte) error {
 				m.Seat = int(v)
 			case 2:
 				m.Online = v != 0
+			}
+		case "clock":
+			switch n {
+			case 1:
+				m.Seat = int(v)
+			case 2:
+				m.Secs = int(v)
+			}
+		case "timeout":
+			switch n {
+			case 1:
+				m.Seat = int(v)
+			case 2:
+				m.State, e = decState(bs)
+			}
+		case "gameover":
+			switch n {
+			case 1:
+				m.State, e = decState(bs)
+			case 2:
+				m.Text = string(bs)
+			}
+		case "rematch_state":
+			switch n {
+			case 1:
+				m.Ready[0] = v != 0
+			case 2:
+				m.Ready[1] = v != 0
 			}
 		case "sync":
 			switch n {

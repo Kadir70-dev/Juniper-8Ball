@@ -49,7 +49,7 @@ func _initialize():
 		if not same(m,want):
 			failures+=1
 			print("DECODE MISMATCH ",c["name"]," at ",where(m,want))
-		if want["t"] in ["join","rejoin","shot"]:
+		if want["t"] in ["join","rejoin","shot","rematch","resign"]:
 			var back=PB.encode(want).hex_encode()
 			encoded+=1
 			if back!=hex:

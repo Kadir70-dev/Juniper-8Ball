@@ -72,6 +72,7 @@ var venue_id = ""   # the venue of the current computer match ("" = free play, p
 var reward: Dictionary = {}
 var shot_clock = CLOCK
 var visit_pots = 0
+var prev_place = Vector2.ZERO
 var coach = -1   # first-match coach mark step (menu.gd), -1 = not showing
 var best_visit = 0
 
@@ -165,7 +166,7 @@ func _ready():
 	apply_settings()
 	profile.claim_refill(menu.today())
 	if not ONLINE.load_saved().is_empty(): online.open()   # a saved seat: take it back
-	elif DisplayServer.get_name()!="headless" and not OS.get_cmdline_user_args().has("--table"): screen="home"
+	elif DisplayServer.get_name()!="headless" and not OS.get_cmdline_user_args().has("--table") and ONLINE_UI.arg("drive")=="": screen="home"
 	if OS.is_debug_build() and ONLINE_UI.arg("drive")!="": add_child(DRIVER.new(self))
 
 func read(field:int,i:int=0) -> float:
@@ -222,6 +223,15 @@ func apply_settings():
 		sfx.master_db=-60.0 if v<=0 else linear_to_db(v/100.0)
 		sfx.haptics=profile.d["haptics"]
 	if fx!=null: fx.reduced=profile.d["reduced"] or OS.get_environment("JUNIPER_REDUCED_MOTION")=="1"
+
+# Share of the shot clock left for seat i (0..1), or -1 when no clock is running for that seat: a venue match against the
+# computer, or an online rack whose server clock is on that seat.
+func clock_fraction(i:int) -> float:
+	if is_online():
+		if online.clock_seat!=i or winner>=0 or online.screen!="play": return -1.0
+		return clampf(online.clock_left/online.clock_total,0.0,1.0)
+	if venue_id!="" and turn==i and not locked(): return clampf(shot_clock/CLOCK,0.0,1.0)
+	return -1.0
 
 func clock_on() -> bool:
 	return venue_id!="" and cpu and winner<0 and not running and not hand
@@ -594,6 +604,10 @@ func adjust(p:Vector2):
 			spin=clampf((p.x-590)/72,-1,1)
 			vert=clampf((633-p.y)/24,-1,1)
 		"aim": aim=pos(0).angle_to_point(p-ORIGIN)
+		"replace":
+			var local=p-ORIGIN
+			if not running and engine.call(4,local.x,local.y)>0 and sfx!=null and int(local.x/40)!=int(prev_place.x/40): sfx.ui("tick")
+			prev_place=local
 	queue_redraw()
 
 func click(p:Vector2):
@@ -653,8 +667,9 @@ func click(p:Vector2):
 		set_lang(lang)
 	elif winner>=0:
 		if Rect2(400,335,240,65).has_point(p):
-			if is_online(): online.leave()
+			if is_online(): online.request_rematch()
 			else: rematch()
+		elif is_online() and Rect2(400,466,240,34).has_point(p): online.leave()
 	elif not running and not locked():
 		if Rect2(770,605,171,60).has_point(p): shoot()
 		elif Rect2(676,612,44,48).has_point(p) or Rect2(724,612,44,48).has_point(p):
@@ -670,6 +685,7 @@ func click(p:Vector2):
 			if hand:
 				if engine.call(4,local.x,local.y)>0:
 					hand=false
+					dragging="replace"   # keep dragging to slide the cue ball before letting go
 					if sfx!=null: sfx.play("place",-8.0)
 					if is_online(): online.placed_ball()
 					say([["aim_shoot",turn]])
@@ -738,9 +754,9 @@ func _draw():
 		label(Vector2(x,100),player(i),25,GOLD if turn==i else INK,150)
 		if turn==i and winner<0:
 			draw_line(Vector2(x,109),Vector2(x+150,109),GOLD,2.5)   # whose turn it is
-			if venue_id!="" and not locked():
-				var left=clampf(shot_clock/CLOCK,0.0,1.0)
-				draw_line(Vector2(x,114),Vector2(x+150*left,114),Color("#d9634e") if shot_clock<=8.0 else Color("#7fb88a"),3)
+			var frac=clock_fraction(i)
+			if frac>=0.0:
+				draw_line(Vector2(x,114),Vector2(x+150*frac,114),Color("#d9634e") if frac<=0.18 else Color("#7fb88a"),3)
 		var group=T(["open","solids","stripes"][groups[i]])
 		label(Vector2(x+160,98),group,14,MUTE,68)
 		if groups[i]:
@@ -821,7 +837,7 @@ func _draw():
 		label(Vector2(150,510),"Tap to close",15,MUTE,740)
 	elif help or winner>=0 or rack_confirm:
 		panel(Rect2(0,0,1040,690),Color(0,0,0,.56),0)
-		panel(Rect2(290,209,460,230),Color("#1d3530"))
+		panel(Rect2(290,209,460,290 if winner>=0 else 230),Color("#1d3530"))
 		if help:
 			label(Vector2(318,253),T("help_title"),25,GOLD,404)
 			for j in 6: label(Vector2(318,284+j*24),T("h%d"%(j+1)),14,INK,404)
@@ -834,8 +850,12 @@ func _draw():
 			label(Vector2(290,265),T("done"),16,GOLD,460,true)
 			label(Vector2(290,314),T("wins")%player(winner),32,INK,460,true)
 			panel(Rect2(400,335,240,59),GOLD,8)
-			label(Vector2(400,373),T("back" if is_online() else "rematch"),22,Color("#182820"),240,true)
+			label(Vector2(400,373),T("rematch"),22,Color("#182820"),240,true)
 			menu.draw_reward()
+			if is_online():
+				var wait=T("rematch_wait") if online.rematch_me else (T("opp_rematch") if online.rematch_peer else "")
+				label(Vector2(290,458),wait,15,GOLD,460,true)
+				label(Vector2(290,488),T("back"),17,INK,460,true)
 	if online!=null: online.draw()
 	if coach>=0: menu.draw_coach()
 	if fx!=null: fx.draw_top(self)

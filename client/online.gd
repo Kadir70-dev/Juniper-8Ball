@@ -146,6 +146,8 @@ func handle(m:Dictionary):
 			if m["code"]=="duplicate_seq" and not pending.is_empty() and m["seq"]==int(pending["seq"]):
 				pending={}   # the server already has this shot
 				save()
+		"gameover":
+			clear_saved()
 		"badversion":
 			note("server speaks another protocol version")
 			return
@@ -168,6 +170,12 @@ static func load_saved() -> Dictionary:
 	var d=JSON.parse_string(FileAccess.get_file_as_string(SESSION_FILE))
 	if typeof(d)==TYPE_DICTIONARY and d.has("token") and d.has("room") and d.has("url"): return d
 	return {}
+
+# Give the rack up: tell the server, flush the message, then leave.
+func resign():
+	if ws!=null and ws.get_ready_state()==WebSocketPeer.STATE_OPEN:
+		send({"t":"resign"})
+		ws.poll()
 
 func leave():
 	if ws!=null: ws.close()

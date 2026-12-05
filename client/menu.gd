@@ -56,7 +56,7 @@ func header(title:String, back:bool):
 func wallet(x:float, y:float):
 	var pr=game.profile
 	game.panel(Rect2(x,y,300,64),CARD,12)
-	game.label(Vector2(x+16,y+27),T("level")%pr.level(),20,GOLD,120)
+	game.label(Vector2(x+16,y+27),T("level")%pr.level()+" · "+T("rank_%d"%pr.rank_for(pr.level())),18,GOLD,170)
 	game.panel(Rect2(x+16,y+38,150,8),Color("#101e1e"),4)
 	game.panel(Rect2(x+16,y+38,maxf(8.0,150.0*pr.level_progress()),8),GOLD,4)
 	game.draw_circle(Vector2(x+198,y+32),9,GOLD,true,-1,true)

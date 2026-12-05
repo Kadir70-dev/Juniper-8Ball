@@ -32,6 +32,7 @@ RULES_VECTORS="$PWD/tests/rules_vectors.json" run_scene rules_vectors_test.gd 'f
 PROTO_VECTORS="$PWD/tests/proto_vectors.json" run_scene pb_test.gd 'failures: 0'
 run_scene spin_test.gd 'Spin control fixture failures: 0'
 run_scene online_test.gd 'Online UI fixture failures: 0'
+run_scene online_flow_test.gd 'Online flow fixture failures: 0'
 run_scene i18n_test.gd 'I18N fixture failures: 0'
 run_scene cpu_test.gd 'CPU level fixture failures: 0'
 run_scene profile_test.gd 'Profile fixture failures: 0'

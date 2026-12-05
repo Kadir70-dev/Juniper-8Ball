@@ -37,7 +37,12 @@ type Server struct {
 	// phone that slept or lost Wi-Fi is noticed (its opponent is told, its seat stays reserved for a rejoin).
 	PingEvery   time.Duration
 	IdleTimeout time.Duration
-	wg          sync.WaitGroup
+	// TurnTime is the shot clock (0 disables it); three timeouts in a row forfeit the rack. AbandonAfter is how long a seat may
+	// stay disconnected during a live rack before the opponent wins (0 disables it).
+	TurnTime     time.Duration
+	AbandonAfter time.Duration
+	queue        queue
+	wg           sync.WaitGroup
 }
 
 // Listen starts a server. It refuses to start unless the engine it is linked against reproduces the bound replay digest.
@@ -52,7 +57,7 @@ func Listen(tcpAddr string, logger *log.Logger) (*Server, error) {
 	if logger == nil {
 		logger = log.New(discard{}, "", 0)
 	}
-	s := &Server{rooms: map[string]*Room{}, Log: logger, PingEvery: 10 * time.Second, IdleTimeout: 30 * time.Second}
+	s := &Server{rooms: map[string]*Room{}, Log: logger, PingEvery: 10 * time.Second, IdleTimeout: 30 * time.Second, TurnTime: 45 * time.Second, AbandonAfter: 60 * time.Second}
 	if tcpAddr != "" {
 		ln, err := net.Listen("tcp", tcpAddr)
 		if err != nil {
@@ -121,6 +126,7 @@ func (s *Server) ListenWS(addr string) error {
 		return err
 	}
 	mux := http.NewServeMux()
+	mux.HandleFunc("/queue", s.handleQueue)
 	mux.HandleFunc("/ws", func(w http.ResponseWriter, r *http.Request) {
 		ws, err := upgrader.Upgrade(w, r, nil)
 		if err != nil {
@@ -225,11 +231,22 @@ type Room struct {
 	code  string
 	match *game.Match
 	seats [2]*seat
+	// shot clock, forfeits and rematches
+	gen      int // bumped whenever the clock is re-armed, so a stale timer does nothing
+	timer    *time.Timer
+	deadline time.Time
+	timeouts [2]int
+	abandon  [2]*time.Timer
+	ready    [2]bool
+	games    int
+	closed   bool
 }
 
 func (r *Room) closeAll() {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	r.closed = true
+	r.stopTimers()
 	for _, st := range r.seats {
 		if st != nil && st.conn != nil {
 			st.conn.close()
@@ -377,6 +394,12 @@ func (s *Server) session(k *conn, next func() (proto.Msg, error)) {
 				continue
 			}
 			room, seatNo = s.rejoin(k, m)
+		case "rematch", "resign":
+			if room == nil {
+				k.send(errMsg(proto.CodeNotSeated, "join a room first", 0))
+				continue
+			}
+			room.control(k, seatNo, m.T)
 		case "shot":
 			if room == nil {
 				k.send(errMsg(proto.CodeNotSeated, "join a room first", m.Seq))
@@ -420,6 +443,7 @@ func (s *Server) join(k *conn, m proto.Msg) (*Room, int) {
 	k.send(proto.Msg{T: "joined", Room: r.code, Seat: n, Token: r.seats[n].token, Players: r.players(), Digest: r.match.Digest(), Sim: engine.Version()})
 	if r.full() {
 		r.broadcast(proto.Msg{T: "start", Room: r.code, Players: r.players(), Digest: r.match.Digest(), Sim: engine.Version(), State: r.view(), Online: true})
+		r.armClock()
 	}
 	return r, n
 }
@@ -443,6 +467,8 @@ func (s *Server) rejoin(k *conn, m proto.Msg) (*Room, int) {
 			s.Log.Printf("room %s: %s rejoined seat %d", r.code, st.name, i)
 			s.event(map[string]any{"ev": "rejoin", "room": r.code, "seat": i, "name": st.name, "history": r.match.Seq(), "digest": r.match.Digest()})
 			k.send(r.sync(i))
+			r.stopAbandon(i)
+			r.sendClock(k)
 			r.peerNotify(i, true)
 			return r, i
 		}
@@ -464,6 +490,7 @@ func (r *Room) detach(seatNo int, k *conn) {
 		st.conn = nil
 		r.srv.event(map[string]any{"ev": "disconnect", "room": r.code, "seat": seatNo, "name": st.name})
 		r.peerNotify(seatNo, false)
+		r.startAbandon(seatNo)
 	}
 }
 
@@ -492,4 +519,142 @@ func (r *Room) shot(k *conn, seatNo int, m proto.Msg) {
 	r.srv.event(map[string]any{"ev": "shot_accepted", "room": r.code, "seat": seatNo, "seq": res.Seq, "pots": res.Pots, "foul": res.Foul,
 		"why": res.Why, "next_turn": res.Turn, "winner": res.Winner, "digest": res.Digest})
 	r.broadcast(proto.Msg{T: "result", Room: r.code, Seq: res.Seq, Seat: seatNo, Result: res, State: r.view(), Digest: res.Digest, Online: true})
+	r.timeouts[seatNo] = 0
+	r.armClock()
+}
+
+// ---- shot clock, resignation, abandonment and rematch (all called with r.mu held unless noted) ---------------------------
+
+func (r *Room) stopTimers() {
+	if r.timer != nil {
+		r.timer.Stop()
+	}
+	for _, t := range r.abandon {
+		if t != nil {
+			t.Stop()
+		}
+	}
+}
+
+// armClock starts the shot clock for the seat to shoot and tells both players. It does nothing once the rack is over.
+func (r *Room) armClock() {
+	if r.timer != nil {
+		r.timer.Stop()
+		r.timer = nil
+	}
+	r.gen++
+	if r.srv.TurnTime <= 0 || !r.full() || r.match.State().Winner >= 0 || r.closed {
+		r.deadline = time.Time{}
+		return
+	}
+	g := r.gen
+	r.deadline = time.Now().Add(r.srv.TurnTime)
+	r.timer = time.AfterFunc(r.srv.TurnTime, func() { r.expire(g) })
+	r.broadcast(proto.Msg{T: "clock", Room: r.code, Seat: r.match.State().Turn, Secs: int(r.srv.TurnTime.Seconds())})
+}
+
+// sendClock tells one connection how long the seat to shoot has left (after a rejoin).
+func (r *Room) sendClock(k *conn) {
+	if r.deadline.IsZero() {
+		return
+	}
+	left := int(time.Until(r.deadline).Seconds() + 0.5)
+	if left < 0 {
+		left = 0
+	}
+	k.send(proto.Msg{T: "clock", Room: r.code, Seat: r.match.State().Turn, Secs: left})
+}
+
+func (r *Room) expire(g int) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if g != r.gen || r.closed || r.match.State().Winner >= 0 {
+		return
+	}
+	seat := r.match.State().Turn
+	r.timeouts[seat]++
+	r.srv.event(map[string]any{"ev": "timeout", "room": r.code, "seat": seat, "in_a_row": r.timeouts[seat]})
+	if r.timeouts[seat] >= 3 {
+		r.endGame(1-seat, "timeouts")
+		return
+	}
+	r.match.Timeout()
+	r.broadcast(proto.Msg{T: "timeout", Room: r.code, Seat: seat, State: r.view(), Online: true})
+	r.armClock()
+}
+
+func (r *Room) endGame(winner int, reason string) {
+	r.match.End(winner)
+	r.gen++
+	if r.timer != nil {
+		r.timer.Stop()
+		r.timer = nil
+	}
+	r.deadline = time.Time{}
+	r.srv.event(map[string]any{"ev": "gameover", "room": r.code, "winner": winner, "reason": reason})
+	r.broadcast(proto.Msg{T: "gameover", Room: r.code, State: r.view(), Text: reason, Online: true})
+}
+
+func (r *Room) startAbandon(seatNo int) {
+	if r.srv.AbandonAfter <= 0 || !r.full() || r.match.State().Winner >= 0 || r.closed {
+		return
+	}
+	if r.abandon[seatNo] != nil {
+		r.abandon[seatNo].Stop()
+	}
+	r.abandon[seatNo] = time.AfterFunc(r.srv.AbandonAfter, func() {
+		r.mu.Lock()
+		defer r.mu.Unlock()
+		if st := r.seats[seatNo]; r.closed || st == nil || st.conn != nil || r.match.State().Winner >= 0 {
+			return
+		}
+		r.endGame(1-seatNo, "abandoned")
+	})
+}
+
+func (r *Room) stopAbandon(seatNo int) {
+	if r.abandon[seatNo] != nil {
+		r.abandon[seatNo].Stop()
+		r.abandon[seatNo] = nil
+	}
+}
+
+// control handles resign and rematch from a seated, current connection.
+func (r *Room) control(k *conn, seatNo int, what string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if st := r.seats[seatNo]; st == nil || st.conn != k {
+		k.send(errMsg(proto.CodeNotSeated, "this connection no longer holds the seat", 0))
+		return
+	}
+	if !r.full() {
+		k.send(errMsg(proto.CodeWaiting, "waiting for the opponent to join", 0))
+		return
+	}
+	over := r.match.State().Winner >= 0
+	switch what {
+	case "resign":
+		if over {
+			k.send(errMsg(game.ErrGameOver, "the rack is finished", 0))
+			return
+		}
+		r.endGame(1-seatNo, "resign")
+	case "rematch":
+		if !over {
+			k.send(errMsg(proto.CodeBadMsg, "the rack is not finished", 0))
+			return
+		}
+		r.ready[seatNo] = true
+		r.broadcast(proto.Msg{T: "rematch_state", Room: r.code, Ready: r.ready, Online: true})
+		if r.ready[0] && r.ready[1] {
+			r.games++
+			r.match.Close()
+			r.match = game.NewMatchFor(r.games)
+			r.ready = [2]bool{}
+			r.timeouts = [2]int{}
+			r.srv.event(map[string]any{"ev": "rematch", "room": r.code, "game": r.games})
+			r.broadcast(proto.Msg{T: "start", Room: r.code, Players: r.players(), Digest: r.match.Digest(), Sim: engine.Version(), State: r.view(), Online: true})
+			r.armClock()
+		}
+	}
 }

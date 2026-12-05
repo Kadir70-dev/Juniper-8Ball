@@ -14,6 +14,7 @@ func run():
 	check(p.d["coins"]==500 and p.level()==1,"new profile starts with 500 coins at level 1")
 	check(PROFILE.level_for(0)==1 and PROFILE.level_for(49)==1 and PROFILE.level_for(50)==2 and PROFILE.level_for(200)==3,"level thresholds")
 	check(p.level_progress()==0.0,"progress at zero xp")
+	check(PROFILE.rank_for(1)==0 and PROFILE.rank_for(3)==1 and PROFILE.rank_for(7)==2 and PROFILE.rank_for(10)==3 and PROFILE.rank_for(14)==4 and PROFILE.rank_for(40)==5,"rank titles")
 	# venues
 	check(not p.can_enter("club"),"club is locked at level 1")
 	check(p.can_enter("cafe") and p.enter("cafe") and p.d["coins"]==450,"cafe costs 50")

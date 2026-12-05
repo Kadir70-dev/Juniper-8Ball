@@ -77,6 +77,8 @@ static func encode(m:Dictionary) -> PackedByteArray:
 			put_uint(body,1,int(m.get("seq",0)))
 			put_bytes(body,2,encode_input(m["shot"]))
 			return envelope(12,body)
+		"rematch": return envelope(13,body)
+		"resign": return envelope(14,body)
 	push_error("cannot encode message type %s" % m["t"])
 	return PackedByteArray()
 
@@ -230,8 +232,10 @@ static func decode(b:PackedByteArray) -> Dictionary:
 	return m
 
 static func decode_body(field:int,b:PackedByteArray) -> Dictionary:
-	var m={"t":"","room":"","name":"","token":"","seat":0,"seq":0,"players":["",""],"digest":"","sim":0,"code":"","text":"","online":false}
+	var m={"t":"","room":"","name":"","token":"","seat":0,"seq":0,"players":["",""],"digest":"","sim":0,"code":"","text":"","online":false,"secs":0,"ready":[false,false]}
 	var np=0
+	if field==13: m["t"]="rematch"
+	if field==14: m["t"]="resign"
 	for f in fields(b):
 		match field:
 			10:
@@ -285,6 +289,24 @@ static func decode_body(field:int,b:PackedByteArray) -> Dictionary:
 				m["t"]="peer"
 				if f[0]==1: m["seat"]=f[2]
 				elif f[0]==2: m["online"]=f[2]!=0
+			13: m["t"]="rematch"
+			14: m["t"]="resign"
+			26:
+				m["t"]="clock"
+				if f[0]==1: m["seat"]=f[2]
+				elif f[0]==2: m["secs"]=f[2]
+			27:
+				m["t"]="timeout"
+				if f[0]==1: m["seat"]=f[2]
+				elif f[0]==2: m["state"]=decode_state(f[2])
+			28:
+				m["t"]="gameover"
+				if f[0]==1: m["state"]=decode_state(f[2])
+				elif f[0]==2: m["text"]=text(f[2])
+			29:
+				m["t"]="rematch_state"
+				if f[0]==1: m["ready"][0]=f[2]!=0
+				elif f[0]==2: m["ready"][1]=f[2]!=0
 			25:
 				m["t"]="sync"
 				match f[0]:
@@ -300,5 +322,5 @@ static func decode_body(field:int,b:PackedByteArray) -> Dictionary:
 						if not m.has("history"): m["history"]=[]
 						m["history"].append(decode_result(f[2]))
 	if field==25 and not m.has("history"): m["history"]=[]
-	if field==10 or field==11 or field==12 or (field>=20 and field<=25): return m
+	if (field>=10 and field<=14) or (field>=20 and field<=29): return m
 	return {}

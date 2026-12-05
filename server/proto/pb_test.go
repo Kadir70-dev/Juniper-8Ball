@@ -45,6 +45,12 @@ func sampleMessages(t *testing.T) []struct {
 		{"error", Msg{T: "error", Code: "not_your_turn", Text: "seat 1 tried to shoot on seat 0's turn", Seq: 3}},
 		{"peer offline", Msg{T: "peer", Seat: 1, Online: false}},
 		{"peer online", Msg{T: "peer", Seat: 0, Online: true}},
+		{"rematch", Msg{T: "rematch"}},
+		{"resign", Msg{T: "resign"}},
+		{"clock", Msg{T: "clock", Room: "", Seat: 1, Secs: 45}},
+		{"timeout", Msg{T: "timeout", Seat: 0, State: &StateView{Turn: 1, Hand: true, Opening: true, Winner: -1, Seq: 0}}},
+		{"gameover resign", Msg{T: "gameover", State: &StateView{Turn: 0, Winner: 1, Seq: 9, Groups: [2]int{1, 2}}, Text: "resign"}},
+		{"rematch_state", Msg{T: "rematch_state", Ready: [2]bool{true, false}}},
 		{"sync", Msg{T: "sync", Room: "demo", Seat: 1, Players: [2]string{"alice", "bob"}, Digest: second.Digest, Sim: 10, State: state, History: []game.Result{*first, *second}}},
 	}
 }

@@ -183,6 +183,11 @@ func (c *Client) WaitStart() error {
 func (c *Client) handle(m proto.Msg) error {
 	switch m.T {
 	case "start":
+		if m.State != nil && m.State.Seq == 0 {
+			c.Table.Rack() // a fresh rack (the first one, or a rematch)
+			c.Played = 0
+			c.Final = nil
+		}
 		if err := c.checkRack(m); err != nil {
 			return err
 		}
@@ -201,6 +206,10 @@ func (c *Client) handle(m proto.Msg) error {
 		}
 		c.Seat = m.Seat
 		c.State = *m.State
+	case "timeout", "gameover":
+		if m.State != nil {
+			c.State = *m.State
+		}
 	case "result":
 		if m.Result.Seq != c.Played {
 			return fmt.Errorf("result %d out of order (expected %d)", m.Result.Seq, c.Played)

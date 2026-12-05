@@ -30,10 +30,21 @@ var last_digest = ""       # the server's table digest after that shot
 var show_diag = false
 var diag_clock = 0.0
 var last_written = ""
+var clock_seat = -1         # seat on the shot clock (server "clock" message), -1 = no clock
+var clock_left = 0.0
+var clock_total = 45.0
+var rematch_me = false
+var rematch_peer = false
+var pending_over: Dictionary = {}   # a gameover (resign, abandon, timeouts) waiting for the shots still being animated
+var http: HTTPRequest
 var lift = 0.0              # how far the lobby is raised so the on-screen keyboard does not cover its fields and buttons
 
 func _init(table:Node2D):
 	t=table
+	http=HTTPRequest.new()
+	http.timeout=40.0
+	t.add_child(http)
+	http.request_completed.connect(on_queue_reply)
 	for e in 2:
 		var edit=LineEdit.new()
 		edit.add_theme_font_override("font",t.font)
@@ -127,6 +138,8 @@ func resume(saved:Dictionary):
 	t.say([["reconnecting",-1]])
 
 func leave():
+	if screen=="play" and t.winner<0: net.resign()
+	if http!=null: http.cancel_request()
 	net.leave()
 	queue.clear()
 	awaiting=false
@@ -163,6 +176,45 @@ func connect_to(code:String):
 	screen="waiting"
 	refresh()
 
+# Quick match: ask the server's queue for a room; it holds the request until a second player asks, then both get the same code.
+func queue_url() -> String:
+	var url=normalize_url(server_edit.text)
+	url=url.replace("wss://","https://").replace("ws://","http://")
+	var slash=url.find("/",url.find("://")+3)
+	return url.substr(0,slash)+"/queue?wait=20"
+
+func quick_match():
+	message=t.T("searching")
+	server_edit.text=normalize_url(server_edit.text)
+	screen="searching"
+	refresh()
+	if http.request(queue_url())!=OK:
+		message=t.T("net_error")
+		screen="lobby"
+		refresh()
+
+func on_queue_reply(result:int,code:int,_headers:PackedStringArray,body:PackedByteArray):
+	if screen!="searching": return
+	if result!=HTTPRequest.RESULT_SUCCESS or code!=200:
+		message=t.T("net_error")+" "+server_edit.text
+		screen="lobby"
+		refresh()
+		t.queue_redraw()
+		return
+	var d=JSON.parse_string(body.get_string_from_utf8())
+	var room=d.get("room","") if typeof(d)==TYPE_DICTIONARY else ""
+	if room=="":
+		message=t.T("no_opponent")
+		quick_match()
+	else:
+		connect_to(room)
+	t.queue_redraw()
+
+func request_rematch():
+	if rematch_me: return
+	rematch_me=true
+	net.send({"t":"rematch"})
+
 # ---- input ----------------------------------------------------------------------------
 func click(p:Vector2) -> bool:
 	if active and show_diag:
@@ -175,6 +227,14 @@ func click(p:Vector2) -> bool:
 		t.queue_redraw()
 		return true
 	if not active or screen=="play": return false
+	if screen=="searching":
+		if Rect2(405,452,230,44).has_point(p):
+			http.cancel_request()
+			screen="lobby"
+			message=""
+			refresh()
+		t.queue_redraw()
+		return true
 	if screen=="waiting":
 		if Rect2(405,452,230,44).has_point(p):
 			net.leave()
@@ -184,7 +244,8 @@ func click(p:Vector2) -> bool:
 		t.queue_redraw()
 		return true
 	p.y+=lift
-	if Rect2(280,404,230,48).has_point(p): create_room()
+	if Rect2(540,190,220,40).has_point(p): quick_match()
+	elif Rect2(280,404,230,48).has_point(p): create_room()
 	elif Rect2(530,346,230,40).has_point(p): join_room()
 	elif Rect2(530,404,230,48).has_point(p):
 		close()
@@ -217,6 +278,8 @@ func process(delta:float):
 		handle(net.events.pop_front())
 	if not t.running and not queue.is_empty() and screen=="play":
 		begin(queue.pop_front())
+	if clock_seat>=0 and t.winner<0 and clock_left>0: clock_left=maxf(0.0,clock_left-delta)
+	if not pending_over.is_empty() and queue.is_empty() and not t.running: apply_over()
 	if not net.events.is_empty() or t.running: t.queue_redraw()
 	diag_clock+=delta
 	if diag_clock>1.0:
@@ -238,6 +301,24 @@ func handle(m:Dictionary):
 			message=""
 		"start":
 			begin_match()
+		"clock":
+			clock_seat=m["seat"]
+			clock_left=float(m["secs"])
+			clock_total=maxf(clock_left,1.0) if m["secs"]>0 else clock_total
+		"timeout":
+			var s=m["state"]
+			t.turn=s["turn"]
+			net_hand=s["hand"]
+			t.hand=net_hand and t.turn==net.seat
+			t.called=-1
+			awaiting=false
+			t.say([["time_up",-1],[("foul_tail" if t.hand else "to_shoot"),t.turn]]," · ")
+			t.outcome_fx(true,true)
+		"gameover":
+			pending_over=m
+		"rematch_state":
+			rematch_me=m["ready"][net.seat]
+			rematch_peer=m["ready"][1-net.seat]
 		"result":
 			queue.append(m["result"])
 		"sync":
@@ -249,6 +330,28 @@ func handle(m:Dictionary):
 		"error":
 			on_error(m)
 	t.queue_redraw()
+
+# The server ended the rack outside the table: a resignation, a player who stayed away, or three timeouts in a row.
+func apply_over():
+	var m=pending_over
+	pending_over={}
+	t.winner=m["state"]["winner"]
+	awaiting=false
+	clock_seat=-1
+	var loser=1-t.winner
+	var why=m["text"]
+	if why=="resign": t.say([["reason_resign",loser]])
+	elif why=="abandoned": t.say([["reason_abandoned",-1]])
+	elif why=="timeouts": t.say([["reason_timeouts",-1],["wins_rack",t.winner]]," ")
+	else: t.say([["wins_rack",t.winner]])
+	net.clear_saved()
+	t.outcome_fx(false,false)
+	record_reward()
+	t.queue_redraw()
+
+# Online games pay the same xp and coins as a computer game, but only once the rack was really played (5 or more shots).
+func record_reward():
+	if applied>=5 and net.seat>=0: t.reward=t.profile.record_result(t.winner==net.seat,"",0)
 
 func on_error(m:Dictionary):
 	var code=m["code"]
@@ -309,6 +412,11 @@ func fresh_table():
 
 func begin_match():
 	fresh_table()
+	rematch_me=false
+	rematch_peer=false
+	clock_seat=-1
+	pending_over={}
+	t.reward={}
 	screen="play"
 	peer_online=true
 	refresh()
@@ -403,6 +511,7 @@ func finish():
 		net.note("FINAL winner=%d seat=%d digest=%s shots=%d" % [t.winner,net.seat,local,applied])
 		t.say([["wins_rack",t.winner]])
 		net.clear_saved()
+		record_reward()
 	elif not ok:
 		t.say([["out_of_sync",-1]])
 		if net.ws!=null: net.ws.close()   # reload the server's table through the rejoin path
@@ -452,6 +561,15 @@ func draw():
 		t.label(Vector2(405,483),t.T("back"),18,t.INK,230,true)
 		t.draw_set_transform(Vector2.ZERO)
 		return
+	if screen=="searching":
+		t.label(Vector2(280,330),t.T("searching"),24,t.INK,480,true)
+		t.label(Vector2(280,380),message,16,t.GOLD,480,true)
+		t.panel(Rect2(405,452,230,44),Color("#2c4a41"),8)
+		t.label(Vector2(405,483),t.T("back"),18,t.INK,230,true)
+		t.draw_set_transform(Vector2.ZERO)
+		return
+	t.panel(Rect2(540,190,220,40),t.GOLD,8)
+	t.label(Vector2(540,217),t.T("quick_match"),17,Color("#182820"),220,true)
 	t.label(Vector2(280,268),t.T("server"),14,t.MUTE,480)
 	t.label(Vector2(280,338),t.T("room_code"),14,t.MUTE,230)
 	t.panel(Rect2(530,346,230,40),t.GOLD,8)
