@@ -33,6 +33,8 @@ PROTO_VECTORS="$PWD/tests/proto_vectors.json" run_scene pb_test.gd 'failures: 0'
 run_scene spin_test.gd 'Spin control fixture failures: 0'
 run_scene online_test.gd 'Online UI fixture failures: 0'
 run_scene online_flow_test.gd 'Online flow fixture failures: 0'
+run_scene chat_test.gd 'Chat fixture failures: 0'
+run_scene monetize_test.gd 'Monetization fixture failures: 0'
 run_scene i18n_test.gd 'I18N fixture failures: 0'
 run_scene cpu_test.gd 'CPU level fixture failures: 0'
 run_scene profile_test.gd 'Profile fixture failures: 0'
@@ -41,6 +43,8 @@ run_scene menu_test.gd 'Menu and progression fixture failures: 0'
 run_scene aimguide_test.gd 'Aim guide fixture failures: 0'
 run_scene fx_test.gd 'Sound and feedback fixture failures: 0'
 run_scene match_test.gd 'Rack completed from break'
+# 9-ball runs after the 8-ball match: scenes share one user-data folder, so it must not change what earlier scenes see.
+NINE_VECTORS="$PWD/tests/nine_vectors.json" run_scene nine_test.gd '9-ball fixture failures: 0'
 run_scene replay_test.gd 'Replay digest '
 native=$(grep -o 'digest=[0-9a-f]*' "$tmp/native.log" | head -1 | cut -d= -f2)
 godot_digest=$(grep -o 'Replay digest [0-9a-f]*' "$tmp/log" | awk '{print $3}')

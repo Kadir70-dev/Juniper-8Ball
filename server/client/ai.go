@@ -72,11 +72,24 @@ func (c *Client) ChooseShot(attempt int) game.ShotInput {
 	black := c.State.OnBlack
 	best := math.Inf(-1)
 	target, ball, pocket, bestBall := cue.sub(vec{-1, 0}), vec{}, -1, 0
+	ballOn := -1
+	if c.State.Game == 9 {
+		for i := 1; i <= game.NineBalls; i++ {
+			if c.Table.Pocket(i) < 0 {
+				ballOn = i
+				break
+			}
+		}
+	}
 	for i := 1; i < 16; i++ {
-		if c.Table.Pocket(i) >= 0 || (i == 8) != black {
+		if c.Table.Pocket(i) >= 0 {
 			continue
 		}
-		if !black && c.State.Groups[c.State.Turn] != 0 && game.Kind(i) != c.State.Groups[c.State.Turn] {
+		if ballOn > 0 {
+			if i != ballOn { // 9-ball: only the lowest ball is a legal first contact
+				continue
+			}
+		} else if (i == 8) != black || (!black && c.State.Groups[c.State.Turn] != 0 && game.Kind(i) != c.State.Groups[c.State.Turn]) {
 			continue
 		}
 		b := c.pos(i)

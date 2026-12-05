@@ -68,6 +68,7 @@ static func encode(m:Dictionary) -> PackedByteArray:
 		"join":
 			put_string(body,1,m.get("room",""))
 			put_string(body,2,m.get("name",""))
+			put_uint(body,3,int(m.get("game",0)))   # 0/8 = 8-ball, 9 = 9-ball
 			return envelope(10,body)
 		"rejoin":
 			put_string(body,1,m.get("room",""))
@@ -77,6 +78,9 @@ static func encode(m:Dictionary) -> PackedByteArray:
 			put_uint(body,1,int(m.get("seq",0)))
 			put_bytes(body,2,encode_input(m["shot"]))
 			return envelope(12,body)
+		"chat":
+			put_uint(body,1,int(m.get("phrase",0)))
+			return envelope(15,body)
 		"rematch": return envelope(13,body)
 		"resign": return envelope(14,body)
 	push_error("cannot encode message type %s" % m["t"])
@@ -180,7 +184,7 @@ static func decode_input(b:PackedByteArray) -> Dictionary:
 	return d
 
 static func decode_result(b:PackedByteArray) -> Dictionary:
-	var d={"seq":0,"seat":0,"input":{},"pots":[],"first":0,"foul":false,"why":"","respot8":false,"turn":0,"groups":[],"hand":false,"winner":0,"digest":"","balls":[]}
+	var d={"seq":0,"seat":0,"input":{},"pots":[],"first":0,"foul":false,"why":"","respot8":false,"turn":0,"groups":[],"hand":false,"winner":0,"digest":"","balls":[],"respot9":false}
 	for f in fields(b):
 		match f[0]:
 			1: d["seq"]=f[2]
@@ -204,10 +208,11 @@ static func decode_result(b:PackedByteArray) -> Dictionary:
 						2: ball[1]=dbl(g[2])
 						3: ball[2]=zz(g[2])
 				d["balls"].append(ball)
+			15: d["respot9"]=f[2]!=0
 	return d
 
 static func decode_state(b:PackedByteArray) -> Dictionary:
-	var d={"turn":0,"hand":false,"on_black":false,"opening":false,"groups":[],"winner":0,"seq":0}
+	var d={"turn":0,"hand":false,"on_black":false,"opening":false,"groups":[],"winner":0,"seq":0,"game":0}
 	for f in fields(b):
 		match f[0]:
 			1: d["turn"]=f[2]
@@ -217,6 +222,7 @@ static func decode_state(b:PackedByteArray) -> Dictionary:
 			5: add_uints(d["groups"],f)
 			6: d["winner"]=zz(f[2])
 			7: d["seq"]=f[2]
+			8: d["game"]=f[2]
 	return d
 
 # Returns {} when the bytes are not a valid version-1 Envelope; {"t":"badversion","version":n} for another version.
@@ -227,21 +233,25 @@ static func decode(b:PackedByteArray) -> Dictionary:
 		if f[0]==1 and f[1]==0:
 			version=f[2]
 		elif f[0]>=10 and f[1]==2:
-			m=decode_body(f[0],f[2])
+			var body=decode_body(f[0],f[2])
+			if not body.is_empty(): m=body   # a later known body replaces an earlier one; an unknown future body is ignored
 	if version!=VERSION: return {"t":"badversion","version":version}
 	return m
 
 static func decode_body(field:int,b:PackedByteArray) -> Dictionary:
-	var m={"t":"","room":"","name":"","token":"","seat":0,"seq":0,"players":["",""],"digest":"","sim":0,"code":"","text":"","online":false,"secs":0,"ready":[false,false]}
+	var m={"t":"","room":"","name":"","token":"","seat":0,"seq":0,"players":["",""],"digest":"","sim":0,"code":"","text":"","online":false,"secs":0,"ready":[false,false],"phrase":0}
 	var np=0
 	if field==13: m["t"]="rematch"
 	if field==14: m["t"]="resign"
+	if field==15: m["t"]="chat"
+	if field==30: m["t"]="chat_seen"
 	for f in fields(b):
 		match field:
 			10:
 				m["t"]="join"
 				if f[0]==1: m["room"]=text(f[2])
 				elif f[0]==2: m["name"]=text(f[2])
+				elif f[0]==3: m["game"]=f[2]
 			11:
 				m["t"]="rejoin"
 				if f[0]==1: m["room"]=text(f[2])
@@ -303,6 +313,13 @@ static func decode_body(field:int,b:PackedByteArray) -> Dictionary:
 				m["t"]="gameover"
 				if f[0]==1: m["state"]=decode_state(f[2])
 				elif f[0]==2: m["text"]=text(f[2])
+			15:
+				m["t"]="chat"
+				if f[0]==1: m["phrase"]=f[2]
+			30:
+				m["t"]="chat_seen"
+				if f[0]==1: m["seat"]=f[2]
+				elif f[0]==2: m["phrase"]=f[2]
 			29:
 				m["t"]="rematch_state"
 				if f[0]==1: m["ready"][0]=f[2]!=0
@@ -322,5 +339,5 @@ static func decode_body(field:int,b:PackedByteArray) -> Dictionary:
 						if not m.has("history"): m["history"]=[]
 						m["history"].append(decode_result(f[2]))
 	if field==25 and not m.has("history"): m["history"]=[]
-	if (field>=10 and field<=14) or (field>=20 and field<=29): return m
+	if (field>=10 and field<=15) or (field>=20 and field<=30): return m
 	return {}

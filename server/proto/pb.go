@@ -22,6 +22,7 @@ const (
 	fJoin, fRejoin, fShot, fRematch, fResign       = 10, 11, 12, 13, 14
 	fJoined, fStart, fResult, fError, fPeer, fSync = 20, 21, 22, 23, 24, 25
 	fClock, fTimeout, fGameOver, fRematchState     = 26, 27, 28, 29
+	fChat, fChatSeen                               = 15, 30
 )
 
 type enc struct{ b []byte }
@@ -112,6 +113,7 @@ func encResult(r *game.Result) []byte {
 		be.s(3, int64(b[2]))
 		e.sub(14, be.b)
 	}
+	e.bl(15, r.Respot9)
 	return e.b
 }
 
@@ -124,6 +126,7 @@ func encState(s *StateView) []byte {
 	e.packed(5, s.Groups[:])
 	e.s(6, int64(s.Winner))
 	e.u(7, uint64(s.Seq))
+	e.u(8, uint64(s.Game))
 	return e.b
 }
 
@@ -136,6 +139,7 @@ func MarshalPB(m Msg) ([]byte, error) {
 		field = fJoin
 		body.str(1, m.Room)
 		body.str(2, m.Name)
+		body.u(3, uint64(m.Game))
 	case "rejoin":
 		field = fRejoin
 		body.str(1, m.Room)
@@ -200,6 +204,13 @@ func MarshalPB(m Msg) ([]byte, error) {
 			body.sub(1, encState(m.State))
 		}
 		body.str(2, m.Text)
+	case "chat":
+		field = fChat
+		body.u(1, uint64(m.Phrase))
+	case "chat_seen":
+		field = fChatSeen
+		body.u(1, uint64(m.Seat))
+		body.u(2, uint64(m.Phrase))
 	case "rematch_state":
 		field = fRematchState
 		body.bl(1, m.Ready[0])
@@ -336,6 +347,8 @@ func decResult(b []byte) (r game.Result, err error) {
 			r.Why = string(bs)
 		case 8:
 			r.Respot8 = v != 0
+		case 15:
+			r.Respot9 = v != 0
 		case 9:
 			r.Turn = int(v)
 		case 10:
@@ -392,6 +405,8 @@ func decState(b []byte) (*StateView, error) {
 			s.Winner = zz(v)
 		case 7:
 			s.Seq = int(v)
+		case 8:
+			s.Game = int(v)
 		}
 		return nil
 	})
@@ -420,7 +435,14 @@ func UnmarshalPB(b []byte) (Msg, error) {
 		}
 		if n >= 10 && t == protowire.BytesType {
 			haveBody = true
-			return decBody(&m, n, bs)
+			// The body is a oneof: a later known body replaces an earlier one entirely and never merges with it (found by
+			// fuzzing); an unknown future body number leaves the message alone (forward compatibility).
+			var next Msg
+			err := decBody(&next, n, bs)
+			if next.T != "" {
+				m = next
+			}
+			return err
 		}
 		return nil // unknown fields are ignored for forward compatibility
 	})
@@ -468,6 +490,10 @@ func decBody(m *Msg, field protowire.Number, b []byte) error {
 		m.T = "gameover"
 	case fRematchState:
 		m.T = "rematch_state"
+	case fChat:
+		m.T = "chat"
+	case fChatSeen:
+		m.T = "chat_seen"
 	case fPeer:
 		m.T = "peer"
 	case fSync:
@@ -484,6 +510,8 @@ func decBody(m *Msg, field protowire.Number, b []byte) error {
 				m.Room = string(bs)
 			case 2:
 				m.Name = string(bs)
+			case 3:
+				m.Game = int(v)
 			}
 		case "rejoin":
 			switch n {
@@ -576,6 +604,17 @@ func decBody(m *Msg, field protowire.Number, b []byte) error {
 				m.State, e = decState(bs)
 			case 2:
 				m.Text = string(bs)
+			}
+		case "chat":
+			if n == 1 {
+				m.Phrase = int(v)
+			}
+		case "chat_seen":
+			switch n {
+			case 1:
+				m.Seat = int(v)
+			case 2:
+				m.Phrase = int(v)
 			}
 		case "rematch_state":
 			switch n {

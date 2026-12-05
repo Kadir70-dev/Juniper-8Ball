@@ -25,14 +25,16 @@ var last_error = ""           # last server error or connection problem, for the
 func note(msg:String):
 	if log_enabled: print("ONLINE ",msg)
 
-func create_or_join(server_url:String,room_code:String,name:String):
+var auth_token = ""   # session token from account.gd, when the player has an online account
+
+func create_or_join(server_url:String,room_code:String,name:String,game:int=8):
 	url=server_url
 	room=room_code
 	player_name=name
 	token=""
 	seat=-1
 	pending={}
-	intent={"t":"join","room":room,"name":player_name}
+	intent={"t":"join","room":room,"name":player_name,"game":(9 if game==9 else 0)}
 	connect_now("connecting")
 
 # Take a saved seat back (after the app was closed or killed).
@@ -55,7 +57,9 @@ func connect_now(state:String):
 	# A rejoin sends the whole shot history in one message; the 64 KB default would silently drop a long game.
 	ws.inbound_buffer_size=1<<20
 	ws.max_queued_packets=4096
-	var err=ws.connect_to_url(url)
+	var target=url
+	if auth_token!="": target+=("&" if "?" in url else "?")+"token="+auth_token.uri_encode()   # accounts: the server binds the seat to this player
+	var err=ws.connect_to_url(target)
 	if err!=OK:
 		note("connect failed to start: %s" % error_string(err))
 		last_error="cannot connect to %s: %s" % [url,error_string(err)]

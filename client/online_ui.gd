@@ -154,6 +154,23 @@ func new_code() -> String:
 	for i in 4: s+=CODE_ALPHABET[t.rng.randi_range(0,CODE_ALPHABET.length()-1)]
 	return s
 
+# Quick chat: a fixed phrase list (CHAT_PHRASES keys in i18n_menu.gd); the server relays indexes, never text.
+const CHAT_PHRASES = 6
+const CHAT_GAP = 2.0
+var chat_open = false
+var chat_wait = 0.0       # local cooldown, mirrors the server's two seconds
+var bubbles = [{}, {}]    # per seat: {"text": String, "t": seconds left}
+
+func chat_rect(i:int) -> Rect2: return Rect2(572,70+i*44,276,38)
+
+func send_chat(i:int):
+	chat_open=false
+	if chat_wait>0 or i<0 or i>=CHAT_PHRASES: return
+	chat_wait=CHAT_GAP
+	net.send({"t":"chat","phrase":i})
+
+var game = 8   # chosen in the lobby: 8 or 9 (9-ball); the room's own game comes back in State.game
+
 func create_room():
 	connect_to(new_code())
 
@@ -172,7 +189,11 @@ func connect_to(code:String):
 	if f:
 		f.store_string(url)
 		f.close()
-	net.create_or_join(url,code,"Player")
+	if t.account!=null and t.account.signed_up():
+		t.account.base=t.account.http_base(url)
+		if t.account.token=="": await t.account.login()
+		net.auth_token=t.account.token
+	net.create_or_join(url,code,"Player",game)
 	screen="waiting"
 	refresh()
 
@@ -181,7 +202,7 @@ func queue_url() -> String:
 	var url=normalize_url(server_edit.text)
 	url=url.replace("wss://","https://").replace("ws://","http://")
 	var slash=url.find("/",url.find("://")+3)
-	return url.substr(0,slash)+"/queue?wait=20"
+	return url.substr(0,slash)+"/queue?wait=20"+("&game=9" if game==9 else "")
 
 func quick_match():
 	message=t.T("searching")
@@ -226,6 +247,19 @@ func click(p:Vector2) -> bool:
 		write_diag()
 		t.queue_redraw()
 		return true
+	if active and screen=="play" and chat_open:
+		for i in CHAT_PHRASES:
+			if chat_rect(i).has_point(p):
+				send_chat(i)
+				t.queue_redraw()
+				return true
+		chat_open=false
+		t.queue_redraw()
+		return true
+	if active and screen=="play" and t.profile.d["chat"] and p.y<56 and p.x>690 and p.x<=807:
+		chat_open=true   # the top bar's "New rack" slot is "Chat" online (leaving is the Menu button)
+		t.queue_redraw()
+		return true
 	if not active or screen=="play": return false
 	if screen=="searching":
 		if Rect2(405,452,230,44).has_point(p):
@@ -244,7 +278,8 @@ func click(p:Vector2) -> bool:
 		t.queue_redraw()
 		return true
 	p.y+=lift
-	if Rect2(540,190,220,40).has_point(p): quick_match()
+	if Rect2(420,190,110,40).has_point(p): game=17-game   # 8 <-> 9
+	elif Rect2(540,190,220,40).has_point(p): quick_match()
 	elif Rect2(280,404,230,48).has_point(p): create_room()
 	elif Rect2(530,346,230,40).has_point(p): join_room()
 	elif Rect2(530,404,230,48).has_point(p):
@@ -271,6 +306,12 @@ func update_lift():
 	t.queue_redraw()
 
 func process(delta:float):
+	if chat_wait>0: chat_wait-=delta
+	for s in 2:
+		if not bubbles[s].is_empty():
+			bubbles[s]["t"]-=delta
+			if bubbles[s]["t"]<=0: bubbles[s]={}
+			t.queue_redraw()
 	if not active: return
 	update_lift()
 	net.poll(delta)
@@ -300,7 +341,7 @@ func handle(m:Dictionary):
 			screen="waiting"
 			message=""
 		"start":
-			begin_match()
+			begin_match(m)
 		"clock":
 			clock_seat=m["seat"]
 			clock_left=float(m["secs"])
@@ -329,6 +370,10 @@ func handle(m:Dictionary):
 				t.say([["opp_offline",-1]] if not peer_online else [[("your_turn" if t.turn==net.seat else "their_turn"),-1]])
 		"error":
 			on_error(m)
+		"chat_seen":
+			if t.profile.d["chat"] and m["seat"]>=0 and m["seat"]<2 and m["phrase"]<CHAT_PHRASES:
+				bubbles[m["seat"]]={"text":t.T("chat_%d"%m["phrase"]),"t":3.0}
+			net.note("CHAT seat=%d phrase=%d" % [m["seat"],m["phrase"]])
 	t.queue_redraw()
 
 # The server ended the rack outside the table: a resignation, a player who stayed away, or three timeouts in a row.
@@ -366,7 +411,7 @@ func on_error(m:Dictionary):
 			screen="lobby"
 			net.leave()
 			refresh()
-		"duplicate_seq":
+		"duplicate_seq","slow_down":
 			pass
 		_:
 			if awaiting:
@@ -389,8 +434,13 @@ func digest() -> String:
 	for shift in range(60,-1,-4): s+="0123456789abcdef"[(h>>shift)&15]
 	return s
 
+# The room's game decides the rack: State.game is 9 for 9-ball, 0 for 8-ball.
+func set_game_from(state):
+	t.game_type=9 if typeof(state)==TYPE_DICTIONARY and int(state.get("game",0))==9 else 8
+
 func fresh_table():
 	t.engine.call(0)
+	if t.game_type==9: t.rack_nine()
 	t.running=false
 	t.winner=-1
 	t.called=-1
@@ -410,7 +460,8 @@ func fresh_table():
 	placed=false
 	desync=false
 
-func begin_match():
+func begin_match(m:Dictionary={}):
+	set_game_from(m.get("state",{}))
 	fresh_table()
 	rematch_me=false
 	rematch_peer=false
@@ -427,6 +478,7 @@ func begin_match():
 
 # Reconnect: rebuild the table from the server's history and check the digest before acting.
 func restore(m:Dictionary):
+	set_game_from(m.get("state",{}))
 	fresh_table()
 	for res in m["history"]: fast_apply(res)
 	var s=m["state"]
@@ -463,6 +515,7 @@ func fast_apply(res:Dictionary):
 		if t.engine.call(3,3,0)==0: break
 		t.engine.call(1)
 	if res["respot8"]: t.engine.call(5)
+	if res.get("respot9",false): t.respot_nine()
 	t.shots+=1
 
 # Animate one accepted shot, mine or the opponent's: the engine runs in the table's physics loop.
@@ -486,6 +539,7 @@ func finish():
 	var turn_before=t.turn
 	t.running=false
 	if res["respot8"]: t.engine.call(5)
+	if res.get("respot9",false): t.respot_nine()
 	applied+=1
 	var local=digest()
 	var ok=local==res["digest"]
@@ -544,6 +598,16 @@ func draw():
 		draw_diag()
 		return
 	if screen=="play":
+		for s in 2:
+			if not bubbles[s].is_empty():
+				var x=100+s*505
+				t.panel(Rect2(x,118,230,32),Color("#e6bb77"),10)
+				t.label(Vector2(x+8,140),bubbles[s]["text"],16,Color("#182820"),214,true)
+		if chat_open:
+			t.panel(Rect2(560,62,300,CHAT_PHRASES*44+16),Color("#142924"),12)
+			for i in CHAT_PHRASES:
+				t.panel(chat_rect(i),Color("#2c4a41"),8)
+				t.label(Vector2(572,96+i*44),t.T("chat_%d"%i),17,t.INK,276,true)
 		t.label(Vector2(448,80),net.room,13,t.MUTE,150,true)
 		var mine=t.turn==net.seat
 		if t.winner>=0: return
@@ -568,6 +632,8 @@ func draw():
 		t.label(Vector2(405,483),t.T("back"),18,t.INK,230,true)
 		t.draw_set_transform(Vector2.ZERO)
 		return
+	t.panel(Rect2(420,190,110,40),Color("#2c4a41"),8)
+	t.label(Vector2(420,217),t.T("mode_nine" if game==9 else "mode_eight"),16,t.INK,110,true)
 	t.panel(Rect2(540,190,220,40),t.GOLD,8)
 	t.label(Vector2(540,217),t.T("quick_match"),17,Color("#182820"),220,true)
 	t.label(Vector2(280,268),t.T("server"),14,t.MUTE,480)

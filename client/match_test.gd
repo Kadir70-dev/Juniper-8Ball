@@ -11,6 +11,9 @@ func run():
 	root.add_child(game)
 	game.sound=false
 	game.help=false
+	# Pin the aim noise: earlier scenes can leave another computer level saved, and _ready randomizes the generator.
+	game.level=4
+	game.rng.seed=20261206
 	game.set_physics_process(false)
 	var trace=FileAccess.open("user://match.tsv",FileAccess.WRITE)
 	trace.store_line("shot\tshooter\tfirst\tpotted\truling")

@@ -78,6 +78,31 @@ func run():
 	var s2=PROFILE.new("user://profile_test3.cfg")
 	check(s2.d["cue"]=="ruby" and s2.d["coins"]==100 and s2.level()==s.level(),"saved profile reloads")
 	check(PROFILE.new("user://missing_profile.cfg").d["coins"]==500,"missing file gives defaults")
+	# daily missions
+	var mp=PROFILE.new("user://profile_test5.cfg")
+	var ids=PROFILE.missions_for("2026-12-06")
+	check(ids.size()==3 and ids[0]!=ids[1] and ids[1]!=ids[2] and ids[0]!=ids[2],"three different missions a day: "+str(ids))
+	check(PROFILE.missions_for("2026-12-06")==ids,"the same date gives the same missions")
+	var differs=false
+	for day in ["2026-12-07","2026-12-08","2026-12-09","2026-12-10"]:
+		if PROFILE.missions_for(day)!=ids: differs=true
+	check(differs,"other days give other missions")
+	mp.d["wins"]=4
+	mp.refresh_missions("2026-12-06")
+	var wid=""
+	for id in mp.d["mission_ids"]: if mp.mission(id)["stat"]=="wins" or wid=="": wid=id
+	var m=mp.mission(wid)
+	check(mp.mission_progress(wid)==0,"progress starts at zero whatever the old totals")
+	check(mp.claim_mission(wid)==0,"an unfinished mission pays nothing")
+	var coins0=mp.d["coins"]
+	mp.d[m["stat"]]+=m["goal"]+5
+	check(mp.mission_progress(wid)==m["goal"],"progress is capped at the goal")
+	check(mp.claim_mission(wid)==m["coins"] and mp.d["coins"]==coins0+m["coins"],"a finished mission pays its coins")
+	check(mp.claim_mission(wid)==0,"a mission pays once")
+	check(mp.claim_mission("not_today")==0,"only today's missions pay")
+	mp.refresh_missions("2026-12-07")
+	check(mp.d["mission_claimed"].is_empty() and mp.d["mission_date"]=="2026-12-07","a new day draws new missions")
+	DirAccess.remove_absolute("user://profile_test5.cfg")
 	for f in ["profile_test","profile_test2","profile_test3"]: DirAccess.remove_absolute("user://%s.cfg"%f)
 	print("Profile fixture failures: ",failures)
 	quit()

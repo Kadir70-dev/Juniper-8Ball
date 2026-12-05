@@ -12,6 +12,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"juniper/server/kv"
 	"log"
 	"net"
 	"net/http"
@@ -44,6 +45,8 @@ type Server struct {
 	TurnTime     time.Duration
 	AbandonAfter time.Duration
 	queue        queue
+	queue9       queue    // quick match for 9-ball (GET /queue?game=9)
+	KV           kv.Store // when set, quick match pairs through it (Redis shares the queue between processes)
 	wg           sync.WaitGroup
 	// Auth, when set, makes /ws require a valid session token: the seat is bound to the returned player id and display name.
 	// Results, when set, receives every finished rack (rating, coins and history are decided there, not by clients).
@@ -289,6 +292,7 @@ type Room struct {
 	shots    int // accepted shots in the current rack
 	reported bool
 	closed   bool
+	lastChat [2]time.Time
 }
 
 func (r *Room) closeAll() {
@@ -304,6 +308,23 @@ func (r *Room) closeAll() {
 	}
 }
 
+// CodeGameMismatch: a Join asked for a different game (8 or 9) than the room was created with.
+const CodeGameMismatch = "game_mismatch"
+
+// gameField is the wire value of State.game: 0 for 8-ball (so 8-ball messages stay byte-identical), 9 for 9-ball.
+func gameField(g int) int {
+	if g == 9 {
+		return 9
+	}
+	return 0
+}
+
+func (r *Room) gameType() int {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.match.Game()
+}
+
 func token() string {
 	b := make([]byte, 16)
 	if _, err := rand.Read(b); err != nil {
@@ -314,7 +335,7 @@ func token() string {
 
 func (r *Room) view() *proto.StateView {
 	st := r.match.State()
-	return &proto.StateView{Turn: st.Turn, Hand: st.Hand, OnBlack: r.match.OnBlack(), Opening: st.Opening, Groups: st.Groups, Winner: st.Winner, Seq: r.match.Seq()}
+	return &proto.StateView{Turn: st.Turn, Hand: st.Hand, OnBlack: r.match.OnBlack(), Opening: st.Opening, Groups: st.Groups, Winner: st.Winner, Seq: r.match.Seq(), Game: gameField(r.match.Game())}
 }
 
 func (r *Room) players() (p [2]string) {
@@ -443,6 +464,12 @@ func (s *Server) session(k *conn, who Identity, next func() (proto.Msg, error)) 
 				continue
 			}
 			room, seatNo = s.rejoin(k, m)
+		case "chat":
+			if room == nil {
+				k.send(errMsg(proto.CodeNotSeated, "join a room first", 0))
+				continue
+			}
+			room.chat(k, seatNo, m.Phrase)
 		case "rematch", "resign":
 			if room == nil {
 				k.send(errMsg(proto.CodeNotSeated, "join a room first", 0))
@@ -472,13 +499,21 @@ func (s *Server) join(k *conn, m proto.Msg, who Identity) (*Room, int) {
 		k.send(errMsg(proto.CodeBadMsg, "room and name are required", 0))
 		return nil, -1
 	}
+	want := 8
+	if m.Game == 9 {
+		want = 9
+	}
 	s.mu.Lock()
 	r := s.rooms[m.Room]
 	if r == nil {
-		r = &Room{srv: s, code: m.Room, uid: token(), match: game.NewMatch()}
+		r = &Room{srv: s, code: m.Room, uid: token(), match: game.NewGame(want, 0)}
 		s.rooms[m.Room] = r
 	}
 	s.mu.Unlock()
+	if r.gameType() != want {
+		k.send(errMsg(CodeGameMismatch, fmt.Sprintf("room %s plays %d-ball", m.Room, r.gameType()), 0))
+		return nil, -1
+	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	n := 0
@@ -591,6 +626,13 @@ func (r *Room) report(winner int, reason, digest string) {
 		return
 	}
 	r.reported = true
+	// Anti-cheat: replay the whole rack from its inputs before anything is rated.
+	if err := game.Verify(r.match.Game(), r.match.Breaker(), r.match.Log()); err != nil {
+		r.srv.Log.Printf("room %s: rack %d failed replay verification, not rated: %v", r.code, r.games, err)
+		r.srv.event(map[string]any{"ev": "verify_failed", "room": r.code, "game": r.games, "err": err.Error()})
+		return
+	}
+	r.srv.event(map[string]any{"ev": "verified", "room": r.code, "game": r.games, "steps": len(r.match.Log())})
 	f := Finished{Ref: fmt.Sprintf("%s:%d", r.uid, r.games), Winner: winner, Reason: reason, Shots: r.shots, Digest: digest}
 	for i, st := range r.seats {
 		if st != nil {
@@ -697,6 +739,33 @@ func (r *Room) stopAbandon(seatNo int) {
 	}
 }
 
+// Quick chat: an index into a fixed phrase list the clients translate. No free text, so nothing to moderate; one phrase per
+// ChatGap per seat, relayed to both seats (the sender sees its own bubble from the server, like everything else).
+const (
+	ChatPhrases = 6
+	ChatGap     = 2 * time.Second
+)
+
+func (r *Room) chat(k *conn, seatNo, phrase int) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if st := r.seats[seatNo]; st == nil || st.conn != k {
+		k.send(errMsg(proto.CodeNotSeated, "this connection no longer holds the seat", 0))
+		return
+	}
+	if phrase < 0 || phrase >= ChatPhrases {
+		k.send(errMsg(proto.CodeBadMsg, "unknown chat phrase", 0))
+		return
+	}
+	now := time.Now()
+	if now.Sub(r.lastChat[seatNo]) < ChatGap {
+		k.send(errMsg(proto.CodeSlowDown, "one chat message every two seconds", 0))
+		return
+	}
+	r.lastChat[seatNo] = now
+	r.broadcast(proto.Msg{T: "chat_seen", Room: r.code, Seat: seatNo, Phrase: phrase})
+}
+
 // control handles resign and rematch from a seated, current connection.
 func (r *Room) control(k *conn, seatNo int, what string) {
 	r.mu.Lock()
@@ -728,7 +797,7 @@ func (r *Room) control(k *conn, seatNo int, what string) {
 			r.games++
 			r.shots, r.reported = 0, false
 			r.match.Close()
-			r.match = game.NewMatchFor(r.games)
+			r.match = game.NewGame(r.match.Game(), r.games)
 			r.ready = [2]bool{}
 			r.timeouts = [2]int{}
 			r.srv.event(map[string]any{"ev": "rematch", "room": r.code, "game": r.games})

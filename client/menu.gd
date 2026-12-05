@@ -51,7 +51,12 @@ func header(title:String, back:bool):
 	game.label(Vector2(58,50),"JUNIPER   /   BILLIARD CLUB",18,GOLD)
 	game.draw_line(Vector2(55,66),Vector2(985,66),Color("#42554d"))
 	game.label(Vector2(58,118),title,34,INK,600)
-	if back: button(Rect2(820,86,165,44),"‹ "+T("back"),func(): game.screen="home",false,true,18)
+	if back: button(Rect2(820,86,165,44),"‹ "+T("back"),go_home,false,true,18)
+
+func go_home():
+	game.screen="home"
+	if name_edit!=null: name_edit.visible=false
+	if code_edit!=null: code_edit.visible=false
 
 func wallet(x:float, y:float):
 	var pr=game.profile
@@ -71,6 +76,10 @@ func draw():
 		"profile": draw_profile()
 		"shop": draw_shop()
 		"settings": draw_settings()
+		"missions": draw_missions()
+		"account": draw_account()
+		"leaders": draw_leaders()
+		"friends": draw_friends()
 	if toast!="":
 		game.panel(Rect2(270,622,500,44),Color("#0b1514"),10)
 		game.label(Vector2(270,650),toast,17,GOLD,480,true)
@@ -96,7 +105,11 @@ func draw_home():
 	button(Rect2(x+486,150,214,110),T("practice"),func(): game.start_match("practice"),false,true,24)
 	button(Rect2(x+714,150,210,110),T("two"),func(): game.start_match("two"),false,true,20)
 	button(Rect2(x,280,462,70),T("online"),func(): game.start_match("online"),false,true,24)
-	button(Rect2(x+486,280,438,70),T("profile"),func(): game.screen="profile",false,true,24)
+	button(Rect2(x+486,280,214,70),T("profile"),func(): game.screen="profile",false,true,22)
+	var ready=0
+	for id in pr.d["mission_ids"]:
+		if pr.mission_progress(id)>=pr.mission(id)["goal"] and not pr.d["mission_claimed"].has(id): ready+=1
+	button(Rect2(x+714,280,210,70),T("missions")+(" (%d)"%ready if ready>0 else ""),open_missions,ready>0,true,20)
 	button(Rect2(x,370,462,70),T("shop"),func(): game.screen="shop",false,true,24)
 	button(Rect2(x+486,370,214,70),T("settings"),func(): game.screen="settings",false,true,22)
 	button(Rect2(x+714,370,210,70),T("rules"),open_rules,false,true,22)
@@ -115,6 +128,212 @@ func draw_home():
 	else: game.label(Vector2(x+740,524),T("come_back"),16,MUTE,150,true)
 	game.label(Vector2(58,610),T("virtual"),14,MUTE,900)
 
+# ---- online account and leaderboards (account.gd does the HTTP; these screens only draw and dispatch) -----------------------
+var name_edit: LineEdit = null
+var region_i = 1
+
+func acc():
+	var a=game.account
+	a.base=a.http_base(game.online.normalize_url(game.online.server_edit.text) if game.online!=null else "")
+	return a
+
+func show_name_edit(on:bool):
+	if name_edit==null:
+		name_edit=LineEdit.new()
+		name_edit.add_theme_font_override("font",game.font)
+		name_edit.add_theme_font_size_override("font_size",20)
+		name_edit.max_length=24
+		name_edit.position=Vector2(250,236)
+		name_edit.size=Vector2(330,44)
+		name_edit.placeholder_text="Name"
+		game.add_child(name_edit)
+	name_edit.visible=on
+
+func open_account():
+	game.screen="account"
+	var a=acc()
+	show_name_edit(not a.signed_up())
+	if a.signed_up():
+		await a.refresh_me()
+		game.queue_redraw()
+
+func do_register():
+	var a=acc()
+	var n=name_edit.text.strip_edges() if name_edit!=null else ""
+	if await a.register_account(n,a.REGIONS[region_i]):
+		show_name_edit(false)
+		say(T("acc_welcome")%a.player_name)
+	game.queue_redraw()
+
+func sign_out():
+	game.account.forget()
+	show_name_edit(true)
+
+func open_leaders(reg:String=""):
+	show_name_edit(false)
+	game.screen="leaders"
+	await acc().load_board(reg)
+	game.queue_redraw()
+
+func acc_status(a) -> String:
+	if a.status=="busy": return T("acc_busy")
+	if a.status.begins_with("acc_"): return T(a.status)
+	return ""
+
+func cycle_region():
+	region_i=1+(region_i%(game.account.REGIONS.size()-1))
+
+func draw_account():
+	header(T("account"),true)
+	var a=game.account
+	game.panel(Rect2(58,160,924,330),CARD,14)
+	if not a.signed_up():
+		game.label(Vector2(80,200),T("acc_none"),17,MUTE,860)
+		game.label(Vector2(80,266),T("acc_name_label"),18,INK,160)
+		game.label(Vector2(80,330),T("acc_region"),18,INK,160)
+		button(Rect2(250,304,170,40),a.REGIONS[region_i].to_upper(),cycle_region,false,true,18)
+		button(Rect2(250,380,330,52),T("acc_register"),do_register,true,a.status!="busy",20)
+	else:
+		var m=a.me
+		game.label(Vector2(80,210),str(m.get("name",a.player_name)),30,GOLD,500)
+		game.label(Vector2(80,244),T("acc_region")+": "+str(m.get("region",a.region)).to_upper()+"   ·   ID "+a.id.substr(0,8),15,MUTE,600)
+		var stats=[["acc_rating",m.get("rating","–")],["acc_games",m.get("games","–")],["wins_l",m.get("wins","–")],["losses_l",m.get("losses","–")]]
+		for i in stats.size():
+			var x=80+i*220
+			game.label(Vector2(x,300),T(stats[i][0]),15,MUTE,200)
+			game.label(Vector2(x,340),str(stats[i][1]),30,INK,200)
+		button(Rect2(80,400,220,48),T("leaderboard"),open_leaders,true,true,18)
+		button(Rect2(320,400,220,48),T("acc_signout"),sign_out,false,true,18)
+		button(Rect2(560,400,220,48),T("friends"),open_friends,true,true,18)
+	game.label(Vector2(80,470),acc_status(a),16,GOLD,860)
+	game.label(Vector2(58,560),T("acc_note"),14,MUTE,920)
+
+func draw_leaders():
+	header(T("leaderboard"),true)
+	var a=game.account
+	var i=0
+	for r in a.REGIONS:
+		var reg=r
+		button(Rect2(58+i*116,150,108,38),T("lb_global") if r=="" else r.to_upper(),func(): open_leaders(reg),a.board_region==r,true,15)
+		i+=1
+	game.panel(Rect2(58,200,924,410),CARD,14)
+	for j in mini(a.board.size(),12):
+		var row=a.board[j]
+		var y=236+j*31
+		var mine=str(row.get("id",""))==a.id and a.id!=""
+		var c=GOLD if mine else INK
+		game.label(Vector2(80,y),str(row.get("pos",j+1)),17,c,50)
+		game.label(Vector2(140,y),str(row.get("name","")),17,c,420)
+		game.label(Vector2(600,y),str(row.get("region","")).to_upper(),15,MUTE,60)
+		game.label(Vector2(700,y),str(row.get("rating","")),17,c,100)
+		game.label(Vector2(820,y),T("acc_games_n")%int(row.get("games",0)),15,MUTE,140)
+	if a.board.is_empty(): game.label(Vector2(80,260),acc_status(a) if acc_status(a)!="" else T("lb_empty"),17,MUTE,860)
+
+# ---- friends, invitations and private matches --------------------------------------------------------------------------
+var code_edit: LineEdit = null
+var friends_game = 8
+
+func show_code_edit(on:bool):
+	if code_edit==null:
+		code_edit=LineEdit.new()
+		code_edit.add_theme_font_override("font",game.font)
+		code_edit.add_theme_font_size_override("font_size",18)
+		code_edit.max_length=32
+		code_edit.position=Vector2(58,172)
+		code_edit.size=Vector2(300,40)
+		code_edit.placeholder_text="Friend code"
+		game.add_child(code_edit)
+	code_edit.visible=on
+
+func open_friends():
+	show_name_edit(false)
+	game.screen="friends"
+	var a=acc()
+	if not a.signed_up():
+		open_account()
+		return
+	show_code_edit(true)
+	await a.load_friends()
+	await a.load_invites()
+	game.queue_redraw()
+
+func add_friend():
+	if await game.account.add_friend(code_edit.text): code_edit.text=""
+	game.queue_redraw()
+
+# Both sides end up in the same private room through the normal online flow.
+func join_private(room:String, g:int):
+	show_code_edit(false)
+	game.start_match("online")
+	game.online.game=g
+	game.online.connect_to(room)
+
+func invite_friend(fid:String):
+	var room=await game.account.invite(fid,friends_game)
+	if room!="": join_private(room,friends_game)
+	game.queue_redraw()
+
+func draw_friends():
+	header(T("friends"),true)
+	var a=game.account
+	button(Rect2(370,172,150,40),T("fr_add"),add_friend,true,true,16)
+	game.label(Vector2(540,198),T("fr_your_code")+"  "+a.friend_code.to_upper(),17,GOLD,300)
+	button(Rect2(860,172,122,40),T("mode_nine" if friends_game==9 else "mode_eight"),func(): friends_game=17-friends_game,false,true,15)
+	var y=228
+	for inv in a.invites:
+		game.panel(Rect2(58,y,924,44),Color("#2c4a41"),10)
+		game.label(Vector2(76,y+29),T("fr_invites")%[str(inv.get("name","")),(T("mode_nine") if int(inv.get("game",8))==9 else T("mode_eight"))],17,INK,640)
+		var room=str(inv["room"])
+		var g=int(inv.get("game",8))
+		button(Rect2(822,y+4,150,36),T("join_room"),func(): join_private(room,g),true,true,15)
+		y+=52
+	game.panel(Rect2(58,y,924,600-y),CARD,14)
+	for i in mini(a.friends.size(),8):
+		var f=a.friends[i]
+		var ry=y+16+i*44
+		game.draw_circle(Vector2(80,ry+16),6,Color("#7fb88a") if f.get("online",false) else Color("#31463f"),true,-1,true)
+		game.label(Vector2(98,ry+22),str(f["name"]),18,INK,300)
+		game.label(Vector2(420,ry+22),str(f.get("rating","")),16,MUTE,80)
+		var fid=str(f["id"])
+		match str(f["status"]):
+			"friends": button(Rect2(560,ry,180,34),T("fr_invite"),func(): invite_friend(fid),true,true,15)
+			"incoming": button(Rect2(560,ry,180,34),T("fr_accept"),func(): game.account.add_friend(fid.substr(0,12)),true,true,15)
+			_: game.label(Vector2(560,ry+22),T("fr_pending"),15,MUTE,180)
+		button(Rect2(760,ry,180,34),T("fr_remove"),func(): game.account.remove_friend(fid),false,true,15)
+	if a.friends.is_empty(): game.label(Vector2(80,y+40),T("fr_none"),16,MUTE,860)
+	game.label(Vector2(58,640),acc_status(a),15,GOLD,920)
+
+func open_missions():
+	game.profile.refresh_missions(today())
+	game.screen="missions"
+
+func claim_mission(id:String):
+	var c=game.profile.claim_mission(id)
+	if c>0:
+		say(T("coins_gain")%c)
+		if game.sfx!=null: game.sfx.play("win",-6.0)
+
+func draw_missions():
+	header(T("missions"),true)
+	wallet(520,70)
+	var pr=game.profile
+	game.label(Vector2(58,160),T("missions_sub"),17,MUTE,600)
+	for i in pr.d["mission_ids"].size():
+		var id=pr.d["mission_ids"][i]
+		var m=pr.mission(id)
+		var y=190+i*120
+		var got=pr.mission_progress(id)
+		game.panel(Rect2(58,y,924,104),CARD,14)
+		game.label(Vector2(80,y+40),T("mission_"+id),24,GOLD,520)
+		game.panel(Rect2(80,y+60,420,10),Color("#101e1e"),5)
+		game.panel(Rect2(80,y+60,maxf(10.0,420.0*got/m["goal"]),10),GOLD,5)
+		game.label(Vector2(512,y+72),"%d / %d"%[got,m["goal"]],16,INK,90)
+		game.label(Vector2(610,y+40),"+%d  ·  %s"%[m["coins"],T("xp_gain")%m["xp"]],16,INK,180)
+		var claimed=pr.d["mission_claimed"].has(id)
+		var done=got>=m["goal"]
+		button(Rect2(800,y+28,160,48),T("claimed") if claimed else T("claim"),func(): claim_mission(id),done and not claimed,done and not claimed,18)
+	game.label(Vector2(58,632),T("virtual"),14,MUTE,900)
+
 func draw_venues():
 	header(T("choose_venue"),true)
 	wallet(520,70)
@@ -131,7 +350,9 @@ func draw_venues():
 		var label=T("lock_level")%v["level"] if locked else (T("need_coins") if not ok else T("play"))
 		var id=v["id"]
 		button(Rect2(r.position.x+288,r.position.y+60,150,44),label,func(): game.start_match("cpu",id),true,ok,16)
-	button(Rect2(58,440,924,60),T("free_play"),func(): game.start_match("cpu"),false,true,22)
+	button(Rect2(58,440,450,60),T("free_play"),func(): game.start_match("cpu"),false,true,22)
+	button(Rect2(520,440,226,60),T("nine_cpu"),func(): game.start_match("cpu","",9),false,true,17)
+	button(Rect2(756,440,226,60),T("nine_two"),func(): game.start_match("two","",9),false,true,17)
 	var tr=pr.TOURNAMENT
 	var tok=pr.can_enter_tournament()
 	game.panel(Rect2(58,512,924,86),CARD,14)
@@ -162,6 +383,9 @@ func draw_profile():
 		game.draw_circle(Vector2(674,y+21),9,GOLD if got else Color("#31463f"),true,-1,true)
 		game.label(Vector2(692,y+27),T("ach_"+a["id"]),16,INK if got else MUTE,200)
 		game.label(Vector2(895,y+27),"+%d"%a["coins"],15,GOLD if got else MUTE,80)
+	button(Rect2(478,560,160,44),T("friends"),open_friends,false,true,17)
+	button(Rect2(650,560,160,44),T("account"),open_account,false,true,17)
+	button(Rect2(822,560,160,44),T("leaderboard"),open_leaders,false,true,17)
 	game.label(Vector2(58,610),T("virtual"),14,MUTE,900)
 
 func draw_shop():
@@ -170,6 +394,12 @@ func draw_shop():
 	var pr=game.profile
 	button(Rect2(58,160,200,44),T("cues"),func(): tab="cue",tab=="cue",true,18)
 	button(Rect2(268,160,200,44),T("cloths"),func(): tab="cloth",tab=="cloth",true,18)
+	var col=pr.collection()
+	game.label(Vector2(490,190),T("collection")%[col.x,col.y],16,GOLD,200)
+	if game.monetize!=null and game.monetize.enabled and game.monetize.available():
+		button(Rect2(58,560,300,40),T("test_ad")%game.monetize.PLACEMENTS["shop_bonus"],func():
+			var c=game.monetize.rewarded("shop_bonus",pr,today())
+			if c>0: say(T("coins_gain")%c),false,true,15)
 	var list=pr.CUES if tab=="cue" else pr.CLOTHS
 	var owned=pr.d["owned_cues"] if tab=="cue" else pr.d["owned_cloths"]
 	for i in list.size():
@@ -215,6 +445,11 @@ func set_volume(v:int):
 	game.apply_settings()
 	if game.sfx!=null: game.sfx.play("ui_tap")
 
+func cycle_aim_speed():
+	var order=["normal","fast","slow"]
+	game.profile.d["aim_speed"]=order[(order.find(game.profile.d["aim_speed"])+1)%3]
+	game.profile.save()
+
 func cycle_guide():
 	var order=["full","short","off"]
 	game.profile.d["guide"]=order[(order.find(game.profile.d["guide"])+1)%3]
@@ -231,24 +466,39 @@ func reset_progress():
 	game.profile.save()
 	game.apply_settings()
 
+# Replays the first-match coach marks on the next practice table.
+func replay_tutorial():
+	game.profile.d["tutorial_done"]=false
+	game.profile.save()
+	game.start_match("practice")
+
+const SET_Y = 156
+const SET_STEP = 58
+
 func draw_settings():
 	header(T("settings"),true)
 	var pr=game.profile
-	var rows=[T("settings_volume"),T("settings_guide"),T("settings_motion"),T("settings_haptics"),T("lang")]
+	var rows=[T("settings_volume"),T("settings_guide"),T("settings_motion"),T("settings_haptics"),T("lang"),T("settings_aim_speed"),T("settings_chat")]
 	for i in rows.size():
-		var y=170+i*62
-		game.panel(Rect2(58,y,924,52),CARD,12)
-		game.label(Vector2(78,y+33),rows[i],20,INK,300)
+		var y=SET_Y+i*SET_STEP
+		game.panel(Rect2(58,y,924,48),CARD,12)
+		game.label(Vector2(78,y+31),rows[i],20,INK,300)
+	var b=func(i:int) -> float: return SET_Y+i*SET_STEP+5
 	# volume: minus, value, plus
-	button(Rect2(660,176,56,40),"–",func(): set_volume(game.profile.d["volume"]-25),false,true,24)
-	game.label(Vector2(724,205),T("vol_pct")%pr.d["volume"],20,GOLD,100,true)
-	button(Rect2(830,176,56,40),"+",func(): set_volume(game.profile.d["volume"]+25),false,true,24)
-	button(Rect2(660,238,226,40),T("guide_"+pr.d["guide"]),cycle_guide,true,true,18)
-	button(Rect2(660,300,226,40),T("on") if pr.d["reduced"] else T("off"),func(): toggle_setting("reduced"),pr.d["reduced"],true,18)
-	button(Rect2(660,362,226,40),T("on") if pr.d["haptics"] else T("off"),func(): toggle_setting("haptics"),pr.d["haptics"],true,18)
-	button(Rect2(660,424,226,40),T("lang"),func(): game.set_lang(game.I18N.LANGS[(game.I18N.LANGS.find(game.lang)+1)%game.I18N.LANGS.size()]),false,true,18)
-	button(Rect2(58,520,300,44),T("reset_progress"),reset_progress,false,true,16)
-	game.label(Vector2(58,632),T("virtual"),14,MUTE,900)
+	button(Rect2(660,b.call(0),56,38),"–",func(): set_volume(game.profile.d["volume"]-25),false,true,24)
+	game.label(Vector2(724,b.call(0)+28),T("vol_pct")%pr.d["volume"],20,GOLD,100,true)
+	button(Rect2(830,b.call(0),56,38),"+",func(): set_volume(game.profile.d["volume"]+25),false,true,24)
+	button(Rect2(660,b.call(1),226,38),T("guide_"+pr.d["guide"]),cycle_guide,true,true,18)
+	button(Rect2(660,b.call(2),226,38),T("on") if pr.d["reduced"] else T("off"),func(): toggle_setting("reduced"),pr.d["reduced"],true,18)
+	button(Rect2(660,b.call(3),226,38),T("on") if pr.d["haptics"] else T("off"),func(): toggle_setting("haptics"),pr.d["haptics"],true,18)
+	button(Rect2(660,b.call(4),226,38),T("lang"),func(): game.set_lang(game.I18N.LANGS[(game.I18N.LANGS.find(game.lang)+1)%game.I18N.LANGS.size()]),false,true,18)
+	button(Rect2(660,b.call(5),226,38),T("speed_"+pr.d["aim_speed"]),cycle_aim_speed,false,true,18)
+	button(Rect2(660,b.call(6),226,38),T("on") if pr.d["chat"] else T("off"),func(): toggle_setting("chat"),pr.d["chat"],true,18)
+	button(Rect2(58,580,300,44),T("reset_progress"),reset_progress,false,true,16)
+	button(Rect2(372,580,300,44),T("replay_tutorial"),replay_tutorial,false,true,16)
+	if game.monetize.available():   # debug builds only: the test provider never exists in a release build
+		button(Rect2(686,580,296,44),T("test_ads")+": "+(T("on") if game.monetize.enabled else T("off")),func(): game.monetize.enabled=not game.monetize.enabled,game.monetize.enabled,true,16)
+	game.label(Vector2(58,656),T("virtual"),14,MUTE,900)
 
 # ---- first-match coach marks -----------------------------------------------------------------------------------------------
 const COACH = [Rect2(100,130,840,440),Rect2(166,603,252,58),Rect2(495,603,188,58),Rect2(770,603,171,60),Rect2(85,70,870,40)]

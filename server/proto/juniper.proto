@@ -16,6 +16,7 @@ message Envelope {
     Shot shot = 12;
     Rematch rematch = 13;
     Resign resign = 14;
+    Chat chat = 15;      // added: quick chat
     Joined joined = 20;  // server to client
     Start start = 21;
     Result result = 22;
@@ -26,10 +27,11 @@ message Envelope {
     Timeout timeout = 27;
     GameOver game_over = 28;
     RematchState rematch_state = 29;
+    ChatSeen chat_seen = 30;  // added: quick chat relayed to both seats
   }
 }
 
-message Join { string room = 1; string name = 2; }
+message Join { string room = 1; string name = 2; uint32 game = 3; }  // game: 0 or 8 = 8-ball, 9 = 9-ball (added; fixed by the room's first player, a different value gets Error{game_mismatch})
 message Rejoin { string room = 1; string token = 2; }
 // seq is the index of the shot in the rack (0 for the break); the server accepts exactly the next one.
 message Shot { uint32 seq = 1; ShotInput input = 2; }
@@ -63,6 +65,7 @@ message ShotResult {
   sint32 winner = 12;   // -1 while the rack is live
   string digest = 13;   // hex FNV-1a over x, y, pocket bits of all 16 balls
   repeated Ball balls = 14;
+  bool respot9 = 15;    // added: 9-ball only, the 9 was potted on a foul and goes back on the long string (see server/game/nine.go)
 }
 
 message State {
@@ -73,6 +76,7 @@ message State {
   repeated uint32 groups = 5;
   sint32 winner = 6;
   uint32 seq = 7;       // number of shots played; the next accepted seq
+  uint32 game = 8;      // added: 0 = 8-ball, 9 = 9-ball
 }
 
 message Joined { string room = 1; uint32 seat = 2; string token = 3; repeated string players = 4; string digest = 5; uint32 sim = 6; }
@@ -95,4 +99,10 @@ message GameOver { State state = 1; string reason = 2; }
 // Who has asked for a rematch; when both have, the server sends Start for the new rack (the other seat breaks).
 message RematchState { bool ready0 = 1; bool ready1 = 2; }
 // Quick match is plain HTTP on the WebSocket port, not protobuf: GET /queue?wait=SECONDS answers {"room":"ABCD"} (the same code
-// for two waiting players) or {"room":""} after the wait; both players then Join that room.
+// for two waiting players) or {"room":""} after the wait; both players then Join that room. GET /queue?game=9 is a separate
+// queue for 9-ball.
+
+// Quick chat (added, same version): an index into a fixed phrase list (0-5) that clients translate; no free text. The server
+// refuses other indexes (bad_message) and more than one phrase per seat every two seconds (slow_down), then relays it.
+message Chat { uint32 phrase = 1; }
+message ChatSeen { uint32 seat = 1; uint32 phrase = 2; }

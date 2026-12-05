@@ -130,6 +130,20 @@ func run():
 	game.menu.cycle_guide()
 	game.menu.cycle_guide()
 	check(game.profile.d["guide"]=="full","guide cycles back to full")
+	check(game.profile.d["aim_speed"]=="normal" and game.aim_factor()==1.0,"aim sensitivity starts at normal (original speed)")
+	game.menu.cycle_aim_speed()
+	check(game.profile.d["aim_speed"]=="fast" and game.aim_factor()>1.0,"aim sensitivity cycles to fast")
+	game.menu.cycle_aim_speed()
+	check(game.profile.d["aim_speed"]=="slow" and game.aim_factor()<1.0,"aim sensitivity cycles to slow")
+	var a0=game.aim
+	game.screen="table"
+	var key=InputEventKey.new()
+	key.pressed=true
+	key.keycode=KEY_RIGHT
+	game._unhandled_input(key)
+	check(absf((game.aim-a0)-.006*game.AIM_SPEED["slow"])<1e-9,"slow sensitivity scales the arrow-key step")
+	game.menu.cycle_aim_speed()
+	check(game.profile.d["aim_speed"]=="normal","aim sensitivity cycles back to normal")
 	game.menu.toggle_setting("reduced")
 	check(game.fx.reduced,"reduced motion reaches the effects")
 	game.menu.toggle_setting("reduced")

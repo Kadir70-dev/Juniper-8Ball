@@ -45,6 +45,12 @@ func (t *Table) Strike(angle, power, spin, vert float64) bool {
 }
 func (t *Table) Place(x, y float64) bool { return C.pool_place(t.p, C.double(x), C.double(y)) != 0 }
 func (t *Table) RespotEight() bool       { return C.pool_respot_eight(t.p) != 0 }
+
+// SetBall puts a ball at rest on the cloth (9-ball rack and respot); Remove takes it off the table (reported in pocket 0).
+func (t *Table) SetBall(id int, x, y float64) bool {
+	return C.pool_set_ball(t.p, C.int(id), C.double(x), C.double(y), 0, 0) != 0
+}
+func (t *Table) Remove(id int) bool { return C.pool_remove(t.p, C.int(id)) != 0 }
 func (t *Table) Read(field, ball int) float64 {
 	return float64(C.pool_read(t.p, C.int(field), C.int(ball)))
 }
