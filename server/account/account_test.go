@@ -64,28 +64,3 @@ func TestTokens(t *testing.T) {
 		t.Fatal("token from another key accepted")
 	}
 }
-
-func TestLedger(t *testing.T) {
-	l := NewLedger()
-	if b, err := l.Post("p", KindDaily, 50, "daily:1"); err != nil || b != 50 {
-		t.Fatal(b, err)
-	}
-	if _, err := l.Post("p", KindDaily, 50, "daily:1"); err != ErrDuplicate || l.Balance("p") != 50 {
-		t.Fatal("a replayed reference must not pay twice")
-	}
-	if _, err := l.Post("p", KindShop, -80, "shop:1"); err != ErrFunds || l.Balance("p") != 50 {
-		t.Fatal("overdraft must be refused")
-	}
-	if _, err := l.Post("p", Kind("transfer"), 10, "x"); err != ErrKind {
-		t.Fatal("there is no transfer or cash-out kind")
-	}
-	if _, err := l.Post("p", KindShop, -20, "shop:2"); err != nil || l.Balance("p") != 30 {
-		t.Fatal("spend")
-	}
-	if h := l.History("p"); len(h) != 2 || h[1].Balance != 30 {
-		t.Fatalf("history %+v", h)
-	}
-	if l.Balance("someone else") != 0 {
-		t.Fatal("balances are per player")
-	}
-}

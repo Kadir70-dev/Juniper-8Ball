@@ -6,6 +6,7 @@ import (
 	"bufio"
 	"context"
 	"crypto/rand"
+	"crypto/tls"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -14,6 +15,7 @@ import (
 	"log"
 	"net"
 	"net/http"
+	"strings"
 	"sync"
 	"time"
 
@@ -43,7 +45,30 @@ type Server struct {
 	AbandonAfter time.Duration
 	queue        queue
 	wg           sync.WaitGroup
+	// Auth, when set, makes /ws require a valid session token: the seat is bound to the returned player id and display name.
+	// Results, when set, receives every finished rack (rating, coins and history are decided there, not by clients).
+	Auth    func(token string) (Identity, error)
+	Results ResultSink
+	// Extra HTTP routes (auth, profile, leaderboard) served next to /ws and /queue.
+	Routes map[string]http.Handler
+	// TLSCert and TLSKey (file paths), when both set, serve /ws, /queue and the API over HTTPS (wss://).
+	TLSCert, TLSKey string
 }
+
+// Identity is an authenticated player.
+type Identity struct{ ID, Name string }
+
+// Finished describes one decided rack. Players holds player ids by seat ("" when a seat is anonymous).
+type Finished struct {
+	Ref     string
+	Players [2]string
+	Winner  int
+	Reason  string
+	Shots   int
+	Digest  string
+}
+
+type ResultSink interface{ Finished(Finished) }
 
 // Listen starts a server. It refuses to start unless the engine it is linked against reproduces the bound replay digest.
 // tcpAddr may be empty to serve WebSocket only (see ListenWS).
@@ -127,18 +152,38 @@ func (s *Server) ListenWS(addr string) error {
 	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("/queue", s.handleQueue)
+	for p, h := range s.Routes {
+		mux.Handle(p, h)
+	}
 	mux.HandleFunc("/ws", func(w http.ResponseWriter, r *http.Request) {
+		var who Identity
+		if s.Auth != nil {
+			tok := r.URL.Query().Get("token")
+			if h := r.Header.Get("Authorization"); strings.HasPrefix(h, "Bearer ") {
+				tok = h[7:]
+			}
+			var err error
+			if who, err = s.Auth(tok); err != nil {
+				http.Error(w, "authentication required", http.StatusUnauthorized)
+				return
+			}
+		}
 		ws, err := upgrader.Upgrade(w, r, nil)
 		if err != nil {
 			return
 		}
 		s.wg.Add(1)
 		defer s.wg.Done()
-		s.handleWS(ws)
+		s.handleWS(ws, who)
 	})
 	s.webLn = ln
 	s.web = &http.Server{Handler: mux}
-	go s.web.Serve(ln)
+	if s.TLSCert != "" && s.TLSKey != "" {
+		s.web.TLSConfig = &tls.Config{MinVersion: tls.VersionTLS12}
+		go s.web.ServeTLS(ln, s.TLSCert, s.TLSKey)
+	} else {
+		go s.web.Serve(ln)
+	}
 	return nil
 }
 
@@ -220,15 +265,17 @@ func (k *conn) close() {
 }
 
 type seat struct {
-	name  string
-	token string
-	conn  *conn
+	name   string
+	token  string
+	conn   *conn
+	player string // authenticated player id, "" when anonymous
 }
 
 type Room struct {
 	srv   *Server
 	mu    sync.Mutex
 	code  string
+	uid   string // unique per room instance: room codes are reused, result references must not be
 	match *game.Match
 	seats [2]*seat
 	// shot clock, forfeits and rematches
@@ -239,6 +286,8 @@ type Room struct {
 	abandon  [2]*time.Timer
 	ready    [2]bool
 	games    int
+	shots    int // accepted shots in the current rack
+	reported bool
 	closed   bool
 }
 
@@ -307,7 +356,7 @@ func (s *Server) handleTCP(nc net.Conn) {
 	k := newConn(jsonEnc, func(b []byte) error { _, err := nc.Write(b); return err }, func() { nc.Close() })
 	sc := bufio.NewScanner(nc)
 	sc.Buffer(make([]byte, 64*1024), 1<<20)
-	s.session(k, func() (proto.Msg, error) {
+	s.session(k, Identity{}, func() (proto.Msg, error) {
 		if !sc.Scan() {
 			return proto.Msg{}, io.EOF
 		}
@@ -319,7 +368,7 @@ func (s *Server) handleTCP(nc net.Conn) {
 	})
 }
 
-func (s *Server) handleWS(ws *websocket.Conn) {
+func (s *Server) handleWS(ws *websocket.Conn, who Identity) {
 	ws.SetReadLimit(1 << 20)
 	idle := s.IdleTimeout
 	extend := func() { ws.SetReadDeadline(time.Now().Add(idle)) }
@@ -342,7 +391,7 @@ func (s *Server) handleWS(ws *websocket.Conn) {
 		}
 	}()
 	k := newConn(proto.MarshalPB, func(b []byte) error { return ws.WriteMessage(websocket.BinaryMessage, b) }, func() { ws.Close() })
-	s.session(k, func() (proto.Msg, error) {
+	s.session(k, who, func() (proto.Msg, error) {
 		typ, data, err := ws.ReadMessage()
 		if err != nil {
 			return proto.Msg{}, err
@@ -363,7 +412,7 @@ func (s *Server) handleWS(ws *websocket.Conn) {
 }
 
 // session runs one client connection: join or rejoin first, then shots, until the connection ends.
-func (s *Server) session(k *conn, next func() (proto.Msg, error)) {
+func (s *Server) session(k *conn, who Identity, next func() (proto.Msg, error)) {
 	defer k.close()
 	var room *Room
 	seatNo := -1
@@ -387,7 +436,7 @@ func (s *Server) session(k *conn, next func() (proto.Msg, error)) {
 				k.send(errMsg(proto.CodeBadMsg, "already joined", 0))
 				continue
 			}
-			room, seatNo = s.join(k, m)
+			room, seatNo = s.join(k, m, who)
 		case "rejoin":
 			if room != nil {
 				k.send(errMsg(proto.CodeBadMsg, "already joined", 0))
@@ -415,7 +464,10 @@ func (s *Server) session(k *conn, next func() (proto.Msg, error)) {
 	}
 }
 
-func (s *Server) join(k *conn, m proto.Msg) (*Room, int) {
+func (s *Server) join(k *conn, m proto.Msg, who Identity) (*Room, int) {
+	if who.ID != "" {
+		m.Name = who.Name
+	}
 	if m.Room == "" || m.Name == "" {
 		k.send(errMsg(proto.CodeBadMsg, "room and name are required", 0))
 		return nil, -1
@@ -423,7 +475,7 @@ func (s *Server) join(k *conn, m proto.Msg) (*Room, int) {
 	s.mu.Lock()
 	r := s.rooms[m.Room]
 	if r == nil {
-		r = &Room{srv: s, code: m.Room, match: game.NewMatch()}
+		r = &Room{srv: s, code: m.Room, uid: token(), match: game.NewMatch()}
 		s.rooms[m.Room] = r
 	}
 	s.mu.Unlock()
@@ -437,7 +489,13 @@ func (s *Server) join(k *conn, m proto.Msg) (*Room, int) {
 		k.send(errMsg(proto.CodeRoomFull, "the room already has two players", 0))
 		return nil, -1
 	}
-	r.seats[n] = &seat{name: m.Name, token: token(), conn: k}
+	for i := 0; i < 2; i++ { // one account cannot hold both seats of a room
+		if who.ID != "" && r.seats[i] != nil && r.seats[i].player == who.ID {
+			k.send(errMsg(proto.CodeBadMsg, "this account already holds a seat in the room", 0))
+			return nil, -1
+		}
+	}
+	r.seats[n] = &seat{name: m.Name, token: token(), conn: k, player: who.ID}
 	s.Log.Printf("room %s: %s joined seat %d", r.code, m.Name, n)
 	s.event(map[string]any{"ev": "join", "room": r.code, "seat": n, "name": m.Name})
 	k.send(proto.Msg{T: "joined", Room: r.code, Seat: n, Token: r.seats[n].token, Players: r.players(), Digest: r.match.Digest(), Sim: engine.Version()})
@@ -520,7 +578,26 @@ func (r *Room) shot(k *conn, seatNo int, m proto.Msg) {
 		"why": res.Why, "next_turn": res.Turn, "winner": res.Winner, "digest": res.Digest})
 	r.broadcast(proto.Msg{T: "result", Room: r.code, Seq: res.Seq, Seat: seatNo, Result: res, State: r.view(), Digest: res.Digest, Online: true})
 	r.timeouts[seatNo] = 0
+	r.shots++
+	if res.Winner >= 0 {
+		r.report(res.Winner, "", res.Digest)
+	}
 	r.armClock()
+}
+
+// report hands a decided rack to the result sink once (called with r.mu held; the sink runs on its own goroutine).
+func (r *Room) report(winner int, reason, digest string) {
+	if r.reported || r.srv.Results == nil {
+		return
+	}
+	r.reported = true
+	f := Finished{Ref: fmt.Sprintf("%s:%d", r.uid, r.games), Winner: winner, Reason: reason, Shots: r.shots, Digest: digest}
+	for i, st := range r.seats {
+		if st != nil {
+			f.Players[i] = st.player
+		}
+	}
+	go r.srv.Results.Finished(f)
 }
 
 // ---- shot clock, resignation, abandonment and rematch (all called with r.mu held unless noted) ---------------------------
@@ -591,6 +668,7 @@ func (r *Room) endGame(winner int, reason string) {
 		r.timer = nil
 	}
 	r.deadline = time.Time{}
+	r.report(winner, reason, r.match.Digest())
 	r.srv.event(map[string]any{"ev": "gameover", "room": r.code, "winner": winner, "reason": reason})
 	r.broadcast(proto.Msg{T: "gameover", Room: r.code, State: r.view(), Text: reason, Online: true})
 }
@@ -648,6 +726,7 @@ func (r *Room) control(k *conn, seatNo int, what string) {
 		r.broadcast(proto.Msg{T: "rematch_state", Room: r.code, Ready: r.ready, Online: true})
 		if r.ready[0] && r.ready[1] {
 			r.games++
+			r.shots, r.reported = 0, false
 			r.match.Close()
 			r.match = game.NewMatchFor(r.games)
 			r.ready = [2]bool{}

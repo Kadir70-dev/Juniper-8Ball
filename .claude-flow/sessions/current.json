@@ -1,0 +1,13 @@
+{
+  "id": "session-1795915258277",
+  "startedAt": "2026-11-29T01:20:58.277Z",
+  "cwd": "/home/kadir70/Juniper-8Ball",
+  "context": {},
+  "metrics": {
+    "edits": 0,
+    "commands": 0,
+    "tasks": 0,
+    "errors": 0
+  },
+  "restoredAt": "2026-11-29T12:30:33.122Z"
+}

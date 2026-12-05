@@ -42,3 +42,25 @@ jobs:
             cmp traces/match-trace-ubuntu-24.04/alice-$t.jsonl traces/match-trace-ubuntu-24.04-arm/alice-$t.jsonl
             echo "identical $t match traces on both architectures: $(wc -l < traces/match-trace-ubuntu-24.04/alice-$t.jsonl) shots" >> "$GITHUB_STEP_SUMMARY"
           done
+  accounts:
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_PASSWORD: test
+          POSTGRES_DB: juniper
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.22'
+          cache: false
+      - name: Account, API and rated-rack tests against PostgreSQL (race detector on)
+        env:
+          JUNIPER_TEST_PG: postgres://postgres:test@127.0.0.1:5432/juniper
+          CGO_CXXFLAGS: -O2 -ffp-contract=off
+        run: cd server && go test -race -count=1 -v ./account ./api
