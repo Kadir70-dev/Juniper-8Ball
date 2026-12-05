@@ -12,3 +12,5 @@ Run /ship-game from this checkout to continue the project. The execution contrac
 
 ## Next research workflow
 Follow docs/rea-research-workflow.md for REA setup, authorized analysis and clean-room Miniclip gameplay parity research. Preserve the existing /ship-game acceptance gates.
+
+For the next REA research and implementation cycle, read and execute docs/rea-master-prompt.md together with all G0–G8 gates in docs/rea-research-workflow.md. Existing approval rules remain in force.
