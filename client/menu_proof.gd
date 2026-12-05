@@ -31,6 +31,16 @@ func run():
 	game.set_lang("en")
 	game.screen="venues"
 	await snap("m_venues")
+	game.start_match("tour","",9)   # bracket after a round-1 win, in the round-2 view
+	game.set_physics_process(false)
+	game.winner=0
+	game.finish_match()
+	game.rematch()
+	await snap("m_bracket")
+	game.set_lang("ar")
+	await snap("m_bracket_ar")
+	game.set_lang("en")
+	game.leave_bracket()
 	game.screen="profile"
 	await snap("m_profile")
 	game.screen="shop"

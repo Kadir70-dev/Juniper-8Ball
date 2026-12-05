@@ -80,6 +80,17 @@ still no reference measurements; G7 multiplayer evidence now includes online 9-b
 | G7 test + package | done except device | table above; APK built and verified | bed673f | no device | B17 phone run |
 | G8 docs + release | in progress | this file, CLAUDE.md, milestone.md | this commit | push/PR needs GitHub auth | push branch, open PR |
 
+## Cycle 4 regression (2026-12-06, this laptop, Godot 4.7.2 pinned, Go 1.26 via toolchain download)
+
+| Check | Result |
+| --- | --- |
+| scripts/check-offline.sh (incl. new bracket_test and tournament fixtures in menu_test) | exit 0, 0 FAIL lines, replay digest 9385aa2e0f1c1817 |
+| scripts/check-server.sh (gofmt, vet, go test -race, TCP + WS racks) | exit 0 (run before the client change; server code untouched since) |
+| go test -race ./... with real PostgreSQL 16 and Redis | all 7 packages ok, 0 skipped |
+| scripts/quickmatch-proof.sh, redis-proof.sh, account-proof.sh | PASS, PASS, 0 failures |
+| scripts/online-ui-proof.sh after the B18 driver fix | PASS 8 of 8 runs (flake was intermittent: not proof it is gone) |
+| Not run here | x86/ARM64 replay under qemu (no qemu/zig on this laptop; CI covers ARM), APK/AAB build, device tests, REA/Ghidra |
+
 ## Rollback
 
 Every change is additive and on one branch. 9-ball is reachable only from two new venue-screen buttons; reverting

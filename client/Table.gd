@@ -9,6 +9,7 @@ const AIMGUIDE = preload("res://aimguide.gd")
 const PROFILE = preload("res://profile.gd")
 const MENU = preload("res://menu.gd")
 const NINE = preload("res://nine.gd")
+const BRACKET = preload("res://bracket.gd")
 const ACCOUNT = preload("res://account.gd")
 const MONETIZE = preload("res://monetize.gd")
 const CLOCK = 30.0   # seconds to take a shot in a venue match
@@ -82,6 +83,7 @@ var visit_pots = 0
 var prev_place = Vector2.ZERO
 var tour_round = -1   # tournament round being played (0-based), -1 = not in a tournament
 var tour_done = false # the tournament ended with this result (champion or knocked out)
+var bracket = null    # BRACKET of the running tournament (null outside one)
 var coach = -1   # first-match coach mark step (menu.gd), -1 = not showing
 var best_visit = 0
 
@@ -141,7 +143,7 @@ func note_text() -> String:
 
 func mode_text() -> String:
 	if is_online(): return T("online")+(" · "+T("mode_nine") if game_type==9 else "")
-	if tour_round>=0: return T("tournament")+" · "+T("tour_round")%[tour_round+1,profile.TOURNAMENT["rounds"]]
+	if tour_round>=0: return (T("mode_nine")+" · " if game_type==9 else "")+T("tournament")+" · "+T("tour_round")%[tour_round+1,profile.TOURNAMENT["rounds"]]
 	if practice: return T("practice")
 	var base=T("vs")+" · "+T("lv%d"%level) if cpu else T("two")
 	return T("mode_nine")+" · "+base if game_type==9 else base
@@ -217,7 +219,8 @@ func cleared() -> bool:
 func start_match(mode:String,venue:String="",type:int=8):
 	if online!=null and online.active and mode!="online": online.close()
 	venue_id=""
-	game_type=type if (type==9 and venue=="" and (mode=="cpu" or mode=="two")) else 8
+	game_type=type if (type==9 and venue=="" and (mode=="cpu" or mode=="two" or mode=="tour")) else 8
+	bracket=null
 	tour_round=-1
 	tour_done=false
 	practice=(mode=="practice")
@@ -228,6 +231,7 @@ func start_match(mode:String,venue:String="",type:int=8):
 			return
 		tour_round=0
 		level=profile.TOURNAMENT["levels"][0]
+		bracket=BRACKET.new(int(Time.get_unix_time_from_system()))
 	if mode=="cpu" and venue!="":
 		if not profile.enter(venue):
 			menu.say(T("need_coins"))
@@ -289,15 +293,29 @@ func leave_match():
 	reward={}
 	queue_redraw()
 
+# Called from the bracket screen: rack the next tournament round.
+func play_round():
+	if tour_round<0: return
+	reset_game()
+	screen="table"
+
+# Leaving the bracket screen mid-tournament gives the run up (the ticket is free, nothing is refunded or paid).
+func leave_bracket():
+	tour_round=-1
+	tour_done=false
+	bracket=null
+	screen="home"
+
 func rematch():
 	if tour_round>=0:
 		if winner==0 and not tour_done:
 			tour_round+=1
 			level=profile.TOURNAMENT["levels"][tour_round]
-			reset_game()
+			screen="bracket"   # the bracket shows who is next; its Play button racks the table
 		else:
 			tour_round=-1
 			tour_done=false
+			bracket=null
 			screen="home"
 			reward={}
 		return
@@ -312,6 +330,7 @@ func finish_match():
 	if not cpu or practice or is_online(): return
 	reward=profile.record_result(winner==0,venue_id,best_visit)
 	if tour_round>=0:
+		if bracket!=null: bracket.report(winner==0)
 		if winner!=0: tour_done=true
 		elif tour_round>=profile.TOURNAMENT["rounds"]-1:
 			tour_done=true

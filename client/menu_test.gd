@@ -111,6 +111,35 @@ func run():
 	check(game.tour_done and game.reward["coins"]==0 and game.winner==1,"a loss ends the tournament")
 	game.rematch()
 	check(game.screen=="home" and game.tour_round==-1,"knocked out returns to the menu")
+	# bracket: the tournament carries an 8-entrant bracket; a win parks on the bracket screen until Play round
+	game.profile.d["coins"]=1000
+	game.start_match("tour")
+	check(game.bracket!=null and game.bracket.round==0 and game.bracket.alive and game.game_type==8,"8-ball tournament starts with a bracket")
+	game.winner=0
+	game.finish_match()
+	check(game.bracket.round==1 and game.bracket.matches(0)[0]["winner"]==0,"the bracket records the round-1 win")
+	game.rematch()
+	check(game.screen=="bracket" and game.tour_round==1 and game.level==3,"after a win the bracket screen shows the next round")
+	game.play_round()
+	check(game.screen=="table" and game.winner==-1 and game.shots==0,"Play round racks the table")
+	game.winner=1
+	game.finish_match()
+	check(game.tour_done and not game.bracket.alive and game.bracket.lost_round==1 and game.bracket.champion>=1,"a loss closes the bracket with another champion")
+	game.rematch()
+	check(game.screen=="home" and game.bracket==null and game.tour_round==-1,"after elimination the next tap returns to the menu")
+	# 9-ball tournament: same free flow on 9-ball racks
+	game.profile.d["coins"]=1000
+	game.start_match("tour","",9)
+	check(game.game_type==9 and game.cpu and game.tour_round==0 and game.bracket!=null and game.mode_text().contains(game.T("mode_nine")),"9-ball tournament starts on a 9-ball rack: "+game.mode_text())
+	game.winner=0
+	game.finish_match()
+	game.rematch()
+	game.play_round()
+	check(game.game_type==9 and game.tour_round==1,"the next round stays 9-ball")
+	game.leave_bracket()
+	check(game.screen=="home" and game.bracket==null and game.tour_round==-1,"leaving the bracket gives the run up")
+	game.start_match("cpu","",9)
+	check(game.bracket==null and game.game_type==9,"a normal 9-ball match has no bracket")
 	# walking out before the first shot refunds the ticket; later it does not
 	game.screen="table"
 	game.profile.d["coins"]=1000
