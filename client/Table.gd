@@ -14,6 +14,7 @@ const SETTINGS = "user://settings.cfg"
 const REPLAY_EXPECTED = "9385aa2e0f1c1817"  # digest for simulation version REPLAY_VERSION; update with every replay-affecting change
 const REPLAY_VERSION = 10
 const REPLAY_LOG = "user://replay.txt"
+const AIM_SPEED = {"slow":0.4,"normal":1.0,"fast":2.2}   # fine-aim speed setting (arrow buttons and keys); normal is the original speed
 const AIM_SIGMA = [0.0,0.006,0.005,0.0018,0.0]
 const POWER_SIGMA = [0.0,0.15,0.08,0.04,0.0]
 const ORIGIN = Vector2(120,150)
@@ -112,6 +113,9 @@ func run_replay() -> Array:
 		log.store_string("\n".join(lines)+"\n")
 		log.close()
 	return lines
+
+func aim_factor() -> float:
+	return AIM_SPEED.get(profile.d.get("aim_speed","normal"),1.0) if profile!=null else 1.0
 
 func T(key:String) -> String:
 	return I18N.text(lang,key)
@@ -582,7 +586,7 @@ func _physics_process(delta):
 	if dragging=="nudge" and not running:
 		nudge_hold+=delta
 		if nudge_hold>.3:
-			aim+=nudge_dir*.0012
+			aim+=nudge_dir*.0012*aim_factor()
 			queue_redraw()
 	if running:
 		engine.call(1)
@@ -682,8 +686,8 @@ func _unhandled_input(event):
 		elif not (help or rack_confirm or locked() or (is_online() and online.typing())):
 			match event.keycode:
 				KEY_SPACE: shoot()
-				KEY_LEFT: aim-=.006
-				KEY_RIGHT: aim+=.006
+				KEY_LEFT: aim-=.006*aim_factor()
+				KEY_RIGHT: aim+=.006*aim_factor()
 				KEY_UP: power=minf(1,power+.03)
 				KEY_DOWN: power=maxf(.03,power-.03)
 		queue_redraw()
@@ -774,7 +778,7 @@ func click(p:Vector2):
 			if sfx!=null: sfx.ui("tick")
 			nudge_dir=-1.0 if p.x<722 else 1.0
 			nudge_hold=0.0
-			aim+=nudge_dir*.003
+			aim+=nudge_dir*.003*aim_factor()
 			dragging="nudge"
 		elif Rect2(166,605,250,55).has_point(p): dragging="power"
 		elif Rect2(495,605,188,55).has_point(p): dragging="spin"

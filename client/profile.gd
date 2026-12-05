@@ -39,7 +39,7 @@ func reset():
 	d={"coins":START_COINS,"xp":0,"wins":0,"losses":0,"streak":0,"best_streak":0,"played":0,"pots":0,"fouls":0,
 		"daily_day":0,"daily_date":"","refill_date":"","ach":[],"owned_cues":["classic"],"owned_cloths":["green"],
 		"cue":"classic","cloth":"green","name":"Player","best_run":0,
-		"volume":100,"guide":"full","reduced":false,"haptics":true,"tutorial_done":false}
+		"volume":100,"guide":"full","reduced":false,"haptics":true,"tutorial_done":false,"aim_speed":"normal"}
 
 func load_file():
 	var cfg=ConfigFile.new()

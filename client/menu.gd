@@ -217,6 +217,11 @@ func set_volume(v:int):
 	game.apply_settings()
 	if game.sfx!=null: game.sfx.play("ui_tap")
 
+func cycle_aim_speed():
+	var order=["normal","fast","slow"]
+	game.profile.d["aim_speed"]=order[(order.find(game.profile.d["aim_speed"])+1)%3]
+	game.profile.save()
+
 func cycle_guide():
 	var order=["full","short","off"]
 	game.profile.d["guide"]=order[(order.find(game.profile.d["guide"])+1)%3]
@@ -236,7 +241,7 @@ func reset_progress():
 func draw_settings():
 	header(T("settings"),true)
 	var pr=game.profile
-	var rows=[T("settings_volume"),T("settings_guide"),T("settings_motion"),T("settings_haptics"),T("lang")]
+	var rows=[T("settings_volume"),T("settings_guide"),T("settings_motion"),T("settings_haptics"),T("lang"),T("settings_aim_speed")]
 	for i in rows.size():
 		var y=170+i*62
 		game.panel(Rect2(58,y,924,52),CARD,12)
@@ -249,7 +254,8 @@ func draw_settings():
 	button(Rect2(660,300,226,40),T("on") if pr.d["reduced"] else T("off"),func(): toggle_setting("reduced"),pr.d["reduced"],true,18)
 	button(Rect2(660,362,226,40),T("on") if pr.d["haptics"] else T("off"),func(): toggle_setting("haptics"),pr.d["haptics"],true,18)
 	button(Rect2(660,424,226,40),T("lang"),func(): game.set_lang(game.I18N.LANGS[(game.I18N.LANGS.find(game.lang)+1)%game.I18N.LANGS.size()]),false,true,18)
-	button(Rect2(58,520,300,44),T("reset_progress"),reset_progress,false,true,16)
+	button(Rect2(660,486,226,40),T("speed_"+pr.d["aim_speed"]),cycle_aim_speed,false,true,18)
+	button(Rect2(58,552,300,44),T("reset_progress"),reset_progress,false,true,16)
 	game.label(Vector2(58,632),T("virtual"),14,MUTE,900)
 
 # ---- first-match coach marks -----------------------------------------------------------------------------------------------
