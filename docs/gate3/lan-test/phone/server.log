@@ -1,0 +1,4 @@
+juniperd (sim version 10, replay digest 9385aa2e0f1c1817) tcp="" ws=ws://[::]:7778/ws protocol v1
+juniperd 2026/11/29 17:11:20 room 73W4: Player joined seat 0
+juniperd 2026/11/29 17:11:32 room 73W4: Player joined seat 1
+juniperd 2026/11/29 17:17:19 room 73W4: Player rejoined seat 0

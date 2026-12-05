@@ -1,0 +1,109 @@
+name: Android debug APK
+on:
+  workflow_dispatch:
+  push:
+    branches: [feature/gate-2-mobile-offline, integration/gate2-jaws]
+permissions:
+  contents: read
+env:
+  GODOT_VERSION: 4.7.2-stable
+  ANDROID_PLATFORM: android-36
+  ANDROID_BUILD_TOOLS: 36.1.0
+  ANDROID_NDK: 29.0.14206865
+jobs:
+  apk:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Android SDK packages
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;$ANDROID_PLATFORM" "build-tools;$ANDROID_BUILD_TOOLS" "ndk;$ANDROID_NDK" > /dev/null
+      - name: Godot and export templates (checksum verified)
+        run: |
+          base=https://github.com/godotengine/godot/releases/download/$GODOT_VERSION
+          mkdir -p "$HOME/godot" && cd "$HOME/godot"
+          curl -fsSLO "$base/SHA512-SUMS.txt"
+          curl -fsSLO "$base/Godot_v4.7.2-stable_linux.x86_64.zip"
+          curl -fsSLO "$base/Godot_v4.7.2-stable_export_templates.tpz"
+          grep -E ' (Godot_v4.7.2-stable_linux.x86_64.zip|Godot_v4.7.2-stable_export_templates.tpz)$' SHA512-SUMS.txt | sha512sum -c -
+          unzip -q Godot_v4.7.2-stable_linux.x86_64.zip
+          t="$HOME/.local/share/godot/export_templates/4.7.2.stable"
+          mkdir -p "$t"
+          unzip -qj Godot_v4.7.2-stable_export_templates.tpz templates/android_debug.apk templates/android_release.apk templates/android_source.zip templates/version.txt -d "$t"
+          chmod +x Godot_v4.7.2-stable_linux.x86_64
+          echo "GODOT_BIN=$HOME/godot/Godot_v4.7.2-stable_linux.x86_64" >> "$GITHUB_ENV"
+      - name: Offline gate and export-pack check
+        run: |
+          bash scripts/check-offline.sh
+          bash scripts/check-export-pack.sh
+      - name: Native Android libraries
+        run: |
+          export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/$ANDROID_NDK"
+          bash scripts/build-android.sh
+      - name: Throwaway debug keystore and editor settings
+        run: |
+          ks="$HOME/.local/share/godot/keystores/debug.keystore"
+          mkdir -p "$(dirname "$ks")"
+          rm -f "$ks"
+          keytool -genkeypair -keystore "$ks" -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+          mkdir -p "$HOME/.config/godot"
+          cat > "$HOME/.config/godot/editor_settings-4.7.tres" <<SETTINGS
+          [gd_resource type="EditorSettings" format=3]
+
+          [resource]
+          export/android/android_sdk_path = "$ANDROID_HOME"
+          export/android/java_sdk_path = "$JAVA_HOME"
+          export/android/debug_keystore = "$ks"
+          export/android/debug_keystore_user = "androiddebugkey"
+          export/android/debug_keystore_pass = "android"
+          SETTINGS
+      - name: Export debug APK
+        run: |
+          mkdir -p build
+          echo "commit=$(git rev-parse HEAD) branch=$GITHUB_REF_NAME run=$GITHUB_RUN_ID" > client/build_info.txt
+          cd client
+          "$GODOT_BIN" --headless --path . --export-debug "Android debug" ../build/juniper-debug.apk
+      - name: Inspect and checksum
+        run: |
+          bt="$ANDROID_HOME/build-tools/$ANDROID_BUILD_TOOLS"
+          cd build
+          "$bt/aapt2" dump badging juniper-debug.apk | grep -E "^package|native-code"
+          unzip -l juniper-debug.apk > apk-list.txt
+          grep -E 'libpool|fonts/Noto' apk-list.txt
+          grep -q 'lib/arm64-v8a/libpool.so' apk-list.txt
+          grep -q 'assets/fonts/NotoSansArabic-Regular.ttf' apk-list.txt
+          grep -q 'assets/build_info.txt' apk-list.txt
+          "$bt/apksigner" verify juniper-debug.apk
+          # Online play needs the INTERNET permission, the Online scripts and the lobby strings in the package.
+          "$bt/aapt2" dump permissions juniper-debug.apk 2> /dev/null | tee permissions.txt
+          grep -q 'android.permission.INTERNET' permissions.txt
+          for f in online online_ui pb sfx fx menu profile aimguide i18n_menu; do grep -q "assets/$f.gdc" apk-list.txt; done
+          # Sound effects are read as raw files, so every WAV must be packaged next to the scripts.
+          test "$(grep -c 'assets/audio/.*\.wav$' apk-list.txt)" -ge 26
+          unzip -p juniper-debug.apk assets/i18n.gdc | tail -c +13 | zstd -dc > i18n-from-apk.bin
+          grep -aq 'Join by code' i18n-from-apk.bin
+          grep -aq 'Create room' i18n-from-apk.bin
+          unzip -p juniper-debug.apk lib/arm64-v8a/libpool.so > libpool-from-apk.so
+          grep -a -o 'JUNIPER_SIM_VERSION=[0-9]*' libpool-from-apk.so | head -1 | tee sim-tag.txt
+          test -s sim-tag.txt
+          {
+            echo "commit: $(git rev-parse HEAD)"
+            cat sim-tag.txt
+            grep -o 'android.permission.INTERNET' permissions.txt | head -1
+            echo "online scripts and lobby strings: present"
+            sha256sum juniper-debug.apk
+          } | tee "$GITHUB_STEP_SUMMARY" > build-info.txt
+          sha256sum juniper-debug.apk > juniper-debug.apk.sha256
+          cp ../client/build_info.txt build-run.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: juniper-debug-apk
+          path: |
+            build/juniper-debug.apk
+            build/juniper-debug.apk.sha256
+            build/build-info.txt
