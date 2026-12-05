@@ -175,6 +175,7 @@ func _ready():
 	menu=MENU.new(self)
 	apply_settings()
 	profile.claim_refill(menu.today())
+	profile.refresh_missions(menu.today())
 	if not ONLINE.load_saved().is_empty(): online.open()   # a saved seat: take it back
 	elif DisplayServer.get_name()!="headless" and not OS.get_cmdline_user_args().has("--table") and ONLINE_UI.arg("drive")=="": screen="home"
 	if OS.is_debug_build() and ONLINE_UI.arg("drive")!="": add_child(DRIVER.new(self))

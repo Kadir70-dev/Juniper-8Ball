@@ -71,6 +71,7 @@ func draw():
 		"profile": draw_profile()
 		"shop": draw_shop()
 		"settings": draw_settings()
+		"missions": draw_missions()
 	if toast!="":
 		game.panel(Rect2(270,622,500,44),Color("#0b1514"),10)
 		game.label(Vector2(270,650),toast,17,GOLD,480,true)
@@ -96,7 +97,11 @@ func draw_home():
 	button(Rect2(x+486,150,214,110),T("practice"),func(): game.start_match("practice"),false,true,24)
 	button(Rect2(x+714,150,210,110),T("two"),func(): game.start_match("two"),false,true,20)
 	button(Rect2(x,280,462,70),T("online"),func(): game.start_match("online"),false,true,24)
-	button(Rect2(x+486,280,438,70),T("profile"),func(): game.screen="profile",false,true,24)
+	button(Rect2(x+486,280,214,70),T("profile"),func(): game.screen="profile",false,true,22)
+	var ready=0
+	for id in pr.d["mission_ids"]:
+		if pr.mission_progress(id)>=pr.mission(id)["goal"] and not pr.d["mission_claimed"].has(id): ready+=1
+	button(Rect2(x+714,280,210,70),T("missions")+(" (%d)"%ready if ready>0 else ""),open_missions,ready>0,true,20)
 	button(Rect2(x,370,462,70),T("shop"),func(): game.screen="shop",false,true,24)
 	button(Rect2(x+486,370,214,70),T("settings"),func(): game.screen="settings",false,true,22)
 	button(Rect2(x+714,370,210,70),T("rules"),open_rules,false,true,22)
@@ -114,6 +119,37 @@ func draw_home():
 	if avail: button(Rect2(x+740,486,160,64),T("claim")+" +%d"%pr.DAILY[next_day-1],claim_daily,true,true,18)
 	else: game.label(Vector2(x+740,524),T("come_back"),16,MUTE,150,true)
 	game.label(Vector2(58,610),T("virtual"),14,MUTE,900)
+
+func open_missions():
+	game.profile.refresh_missions(today())
+	game.screen="missions"
+
+func claim_mission(id:String):
+	var c=game.profile.claim_mission(id)
+	if c>0:
+		say(T("coins_gain")%c)
+		if game.sfx!=null: game.sfx.play("win",-6.0)
+
+func draw_missions():
+	header(T("missions"),true)
+	wallet(520,70)
+	var pr=game.profile
+	game.label(Vector2(58,160),T("missions_sub"),17,MUTE,600)
+	for i in pr.d["mission_ids"].size():
+		var id=pr.d["mission_ids"][i]
+		var m=pr.mission(id)
+		var y=190+i*120
+		var got=pr.mission_progress(id)
+		game.panel(Rect2(58,y,924,104),CARD,14)
+		game.label(Vector2(80,y+40),T("mission_"+id),24,GOLD,520)
+		game.panel(Rect2(80,y+60,420,10),Color("#101e1e"),5)
+		game.panel(Rect2(80,y+60,maxf(10.0,420.0*got/m["goal"]),10),GOLD,5)
+		game.label(Vector2(512,y+72),"%d / %d"%[got,m["goal"]],16,INK,90)
+		game.label(Vector2(610,y+40),"+%d  ·  %s"%[m["coins"],T("xp_gain")%m["xp"]],16,INK,180)
+		var claimed=pr.d["mission_claimed"].has(id)
+		var done=got>=m["goal"]
+		button(Rect2(800,y+28,160,48),T("claimed") if claimed else T("claim"),func(): claim_mission(id),done and not claimed,done and not claimed,18)
+	game.label(Vector2(58,632),T("virtual"),14,MUTE,900)
 
 func draw_venues():
 	header(T("choose_venue"),true)
@@ -238,6 +274,12 @@ func reset_progress():
 	game.profile.save()
 	game.apply_settings()
 
+# Replays the first-match coach marks on the next practice table.
+func replay_tutorial():
+	game.profile.d["tutorial_done"]=false
+	game.profile.save()
+	game.start_match("practice")
+
 func draw_settings():
 	header(T("settings"),true)
 	var pr=game.profile
@@ -256,6 +298,7 @@ func draw_settings():
 	button(Rect2(660,424,226,40),T("lang"),func(): game.set_lang(game.I18N.LANGS[(game.I18N.LANGS.find(game.lang)+1)%game.I18N.LANGS.size()]),false,true,18)
 	button(Rect2(660,486,226,40),T("speed_"+pr.d["aim_speed"]),cycle_aim_speed,false,true,18)
 	button(Rect2(58,552,300,44),T("reset_progress"),reset_progress,false,true,16)
+	button(Rect2(372,552,300,44),T("replay_tutorial"),replay_tutorial,false,true,16)
 	game.label(Vector2(58,632),T("virtual"),14,MUTE,900)
 
 # ---- first-match coach marks -----------------------------------------------------------------------------------------------
