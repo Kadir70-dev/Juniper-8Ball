@@ -9,8 +9,8 @@ export CGO_CXXFLAGS="-O2 -ffp-contract=off"   # replays must be bit-identical ac
 test -z "$(gofmt -l .)" || { echo "gofmt needed:" >&2; gofmt -l . >&2; exit 1; }
 go vet ./...
 go test -count=1 -race ./...
-go build -o "$out/juniperd" ./cmd/juniperd
-go build -o "$out/jclient" ./cmd/jclient
+go build -trimpath -o "$out/juniperd" ./cmd/juniperd
+go build -trimpath -o "$out/jclient" ./cmd/jclient
 port=$((20000 + RANDOM % 20000))
 wsport=$((port + 1))
 "$out/juniperd" -addr "127.0.0.1:$port" -ws "127.0.0.1:$wsport" -trace "$out/server-trace.jsonl" > "$out/server.log" 2>&1 &
