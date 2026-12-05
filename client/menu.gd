@@ -70,9 +70,15 @@ func draw():
 		"venues": draw_venues()
 		"profile": draw_profile()
 		"shop": draw_shop()
+		"settings": draw_settings()
 	if toast!="":
 		game.panel(Rect2(270,622,500,44),Color("#0b1514"),10)
 		game.label(Vector2(270,650),toast,17,GOLD,480,true)
+
+func open_rules():
+	game.start_match("practice")
+	game.coach=-1
+	game.help=true
 
 func claim_daily():
 	var c=game.profile.claim_daily(today(),yesterday())
@@ -92,8 +98,8 @@ func draw_home():
 	button(Rect2(x,280,462,70),T("online"),func(): game.start_match("online"),false,true,24)
 	button(Rect2(x+486,280,438,70),T("profile"),func(): game.screen="profile",false,true,24)
 	button(Rect2(x,370,462,70),T("shop"),func(): game.screen="shop",false,true,24)
-	button(Rect2(x+486,370,214,70),T("lang"),func(): game.set_lang(game.I18N.LANGS[(game.I18N.LANGS.find(game.lang)+1)%game.I18N.LANGS.size()]),false,true,18)
-	button(Rect2(x+714,370,210,70),T("sound_on" if game.sound else "sound_off"),func(): game.sound=not game.sound,false,true,18)
+	button(Rect2(x+486,370,214,70),T("settings"),func(): game.screen="settings",false,true,22)
+	button(Rect2(x+714,370,210,70),T("rules"),open_rules,false,true,22)
 	# Daily reward card
 	var day=game.profile.d["daily_day"]
 	var avail=pr.daily_available(today())
@@ -191,3 +197,86 @@ func draw_reward():
 	if r["coins"]>0: s+="   "+T("coins_gain")%r["coins"]
 	game.label(Vector2(290,425),s,16,GOLD,460,true)
 	if r["level_up"]: game.label(Vector2(290,205),T("level_up")+"  "+T("level")%r["level"],20,GOLD,460,true)
+
+func toggle_setting(key:String):
+	game.profile.d[key]=not game.profile.d[key]
+	game.profile.save()
+	game.apply_settings()
+
+func set_volume(v:int):
+	game.profile.d["volume"]=clampi(v,0,100)
+	game.profile.save()
+	game.apply_settings()
+	if game.sfx!=null: game.sfx.play("ui_tap")
+
+func cycle_guide():
+	var order=["full","short","off"]
+	game.profile.d["guide"]=order[(order.find(game.profile.d["guide"])+1)%3]
+	game.profile.save()
+
+var reset_armed = false
+func reset_progress():
+	if not reset_armed:
+		reset_armed=true
+		say(T("reset_confirm"))
+		return
+	reset_armed=false
+	game.profile.reset()
+	game.profile.save()
+	game.apply_settings()
+
+func draw_settings():
+	header(T("settings"),true)
+	var pr=game.profile
+	var rows=[T("settings_volume"),T("settings_guide"),T("settings_motion"),T("settings_haptics"),T("lang")]
+	for i in rows.size():
+		var y=170+i*62
+		game.panel(Rect2(58,y,924,52),CARD,12)
+		game.label(Vector2(78,y+33),rows[i],20,INK,300)
+	# volume: minus, value, plus
+	button(Rect2(660,176,56,40),"–",func(): set_volume(game.profile.d["volume"]-25),false,true,24)
+	game.label(Vector2(724,205),T("vol_pct")%pr.d["volume"],20,GOLD,100,true)
+	button(Rect2(830,176,56,40),"+",func(): set_volume(game.profile.d["volume"]+25),false,true,24)
+	button(Rect2(660,238,226,40),T("guide_"+pr.d["guide"]),cycle_guide,true,true,18)
+	button(Rect2(660,300,226,40),T("on") if pr.d["reduced"] else T("off"),func(): toggle_setting("reduced"),pr.d["reduced"],true,18)
+	button(Rect2(660,362,226,40),T("on") if pr.d["haptics"] else T("off"),func(): toggle_setting("haptics"),pr.d["haptics"],true,18)
+	button(Rect2(660,424,226,40),T("lang"),func(): game.set_lang(game.I18N.LANGS[(game.I18N.LANGS.find(game.lang)+1)%game.I18N.LANGS.size()]),false,true,18)
+	button(Rect2(58,520,300,44),T("reset_progress"),reset_progress,false,true,16)
+	game.label(Vector2(58,632),T("virtual"),14,MUTE,900)
+
+# ---- first-match coach marks -----------------------------------------------------------------------------------------------
+const COACH = [Rect2(100,130,840,440),Rect2(166,603,252,58),Rect2(495,603,188,58),Rect2(770,603,171,60),Rect2(85,70,870,40)]
+
+func draw_coach():
+	var step=game.coach
+	var r:Rect2=COACH[step]
+	var dim=Color(0,0,0,.62)
+	game.draw_rect(Rect2(0,0,1040,r.position.y),dim)
+	game.draw_rect(Rect2(0,r.end.y,1040,690-r.end.y),dim)
+	game.draw_rect(Rect2(0,r.position.y,r.position.x,r.size.y),dim)
+	game.draw_rect(Rect2(r.end.x,r.position.y,1040-r.end.x,r.size.y),dim)
+	game.draw_rect(r,GOLD,false,2.5)
+	var box_y=(r.position.y+r.size.y+14) if r.end.y<420 else (r.position.y-168 if r.position.y>300 else 360)
+	if step==0: box_y=170
+	var box=Rect2(220,box_y,600,150)
+	game.panel(box,Color("#1d3530"),14)
+	game.label(Vector2(box.position.x+22,box.position.y+36),T("step_of")%[step+1,COACH.size()],14,MUTE,200)
+	game.label(Vector2(box.position.x+22,box.position.y+70),T("coach_%d"%(step+1)),19,INK,556)
+	coach_buttons=[Rect2(box.position.x+22,box.position.y+100,120,38),Rect2(box.end.x-162,box.position.y+100,140,38)]
+	game.panel(coach_buttons[0],CARD_HI,8)
+	game.label(Vector2(coach_buttons[0].position.x,coach_buttons[0].position.y+26),T("skip"),16,INK,120,true)
+	game.panel(coach_buttons[1],GOLD,8)
+	game.label(Vector2(coach_buttons[1].position.x,coach_buttons[1].position.y+26),T("got_it") if step==COACH.size()-1 else T("next"),17,Color("#182820"),140,true)
+
+var coach_buttons: Array = []
+func coach_click(p:Vector2):
+	if coach_buttons.size()==2 and coach_buttons[0].has_point(p): end_coach()
+	elif coach_buttons.size()==2 and coach_buttons[1].has_point(p):
+		if game.coach>=COACH.size()-1: end_coach()
+		else: game.coach+=1
+		if game.sfx!=null: game.sfx.ui()
+
+func end_coach():
+	game.coach=-1
+	game.profile.d["tutorial_done"]=true
+	game.profile.save()

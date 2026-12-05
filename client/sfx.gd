@@ -4,6 +4,7 @@ extends Node
 const VOICES = 10
 var enabled = true
 var haptics = true
+var master_db = 0.0   # master volume offset in dB (settings)
 var streams = {}
 var players: Array = []
 var next_voice = 0
@@ -60,7 +61,7 @@ func play(name:String,db:float=0.0,pitch:float=1.0,gap:float=0.0) -> bool:
 	var p:AudioStreamPlayer=players[next_voice]
 	next_voice=(next_voice+1)%VOICES
 	p.stream=s
-	p.volume_db=db
+	p.volume_db=db+master_db
 	p.pitch_scale=pitch
 	p.play()
 	return true

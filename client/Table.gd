@@ -72,6 +72,7 @@ var venue_id = ""   # the venue of the current computer match ("" = free play, p
 var reward: Dictionary = {}
 var shot_clock = CLOCK
 var visit_pots = 0
+var coach = -1   # first-match coach mark step (menu.gd), -1 = not showing
 var best_visit = 0
 
 static func make_font() -> Font:
@@ -161,6 +162,7 @@ func _ready():
 	online=ONLINE_UI.new(self)
 	profile=PROFILE.new()
 	menu=MENU.new(self)
+	apply_settings()
 	profile.claim_refill(menu.today())
 	if not ONLINE.load_saved().is_empty(): online.open()   # a saved seat: take it back
 	elif DisplayServer.get_name()!="headless" and not OS.get_cmdline_user_args().has("--table"): screen="home"
@@ -208,8 +210,18 @@ func start_match(mode:String,venue:String=""):
 		menu.say(T("entry_paid")%profile.venue(venue)["fee"])
 	reset_game()
 	screen="table"
+	if not profile.d["tutorial_done"] and mode!="online":
+		help=false
+		coach=0
 	if mode=="online": online.open()
 	set_lang(lang)
+
+func apply_settings():
+	var v=int(profile.d["volume"])
+	if sfx!=null:
+		sfx.master_db=-60.0 if v<=0 else linear_to_db(v/100.0)
+		sfx.haptics=profile.d["haptics"]
+	if fx!=null: fx.reduced=profile.d["reduced"] or OS.get_environment("JUNIPER_REDUCED_MOTION")=="1"
 
 func clock_on() -> bool:
 	return venue_id!="" and cpu and winner<0 and not running and not hand
@@ -588,6 +600,10 @@ func click(p:Vector2):
 	if screen!="table":
 		menu.click(p)
 		return
+	if coach>=0:
+		menu.coach_click(p)
+		queue_redraw()
+		return
 	if fx!=null and not running: fx.ring(p,Color(1,1,1,.4),3,24,0.28,2.0)
 	if not replay_lines.is_empty():
 		replay_lines=[]
@@ -754,15 +770,17 @@ func _draw():
 		for i in range(1,16):
 			if read(2,i)<0: on_table.append({"id":i,"p":pos(i)})
 		var g=AIMGUIDE.compute(pos(0),v,on_table)
+		var gm=profile.d["guide"]
 		var white=Color(1,1,1,.62)
-		if g["kind"]=="ball":
+		if gm=="off": pass
+		elif g["kind"]=="ball":
 			draw_dashed_line(q+v*11,ORIGIN+g["ghost"],white,1.5,6,true)
 			draw_arc(ORIGIN+g["ghost"],10,0,TAU,32,white,1.5,true)
-			draw_line(ORIGIN+pos(g["id"]),ORIGIN+g["obj_end"],Color(1,1,1,.8),2.0,true)
-			if g["cue_dir"]!=Vector2.ZERO: draw_line(ORIGIN+g["ghost"],ORIGIN+g["cue_end"],Color(1,1,1,.4),1.5,true)
+			if gm=="full": draw_line(ORIGIN+pos(g["id"]),ORIGIN+g["obj_end"],Color(1,1,1,.8),2.0,true)
+			if gm=="full" and g["cue_dir"]!=Vector2.ZERO: draw_line(ORIGIN+g["ghost"],ORIGIN+g["cue_end"],Color(1,1,1,.4),1.5,true)
 		else:
 			draw_dashed_line(q+v*11,ORIGIN+g["end"],white,1.5,6,true)
-			draw_line(ORIGIN+g["end"],ORIGIN+g["bounce_end"],Color(1,1,1,.3),1.2,true)
+			if gm=="full": draw_line(ORIGIN+g["end"],ORIGIN+g["bounce_end"],Color(1,1,1,.3),1.2,true)
 		draw_line(q-v*16,q-v*minf(102,20+power*85),profile.cue_color(),4,true)
 		draw_line(q-v*14,q-v*18,profile.cue_tip(),4,true)
 	if fx!=null:
@@ -819,4 +837,5 @@ func _draw():
 			label(Vector2(400,373),T("back" if is_online() else "rematch"),22,Color("#182820"),240,true)
 			menu.draw_reward()
 	if online!=null: online.draw()
+	if coach>=0: menu.draw_coach()
 	if fx!=null: fx.draw_top(self)

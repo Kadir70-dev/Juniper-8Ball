@@ -76,6 +76,42 @@ func run():
 	check(game.profile.buy("cue","ruby") and game.profile.equip("cue","ruby") and game.profile.cue_color()==Color("#bc4544"),"cosmetic cue")
 	# the menu lists a hit for each button after drawing is simulated through its data (rects exist for every venue)
 	check(game.menu.VENUE_LEVEL.size()==game.profile.VENUES.size(),"every venue has a computer level")
+	# settings: volume reaches the sound player, guide cycles, reduced motion reaches the effects
+	game.menu.set_volume(50)
+	check(game.sfx.master_db<-5.0 and game.sfx.master_db>-7.0,"volume 50 is about -6 dB, got %f"%game.sfx.master_db)
+	game.menu.set_volume(0)
+	check(game.sfx.master_db<=-60.0,"volume 0 is silent")
+	game.menu.set_volume(100)
+	check(absf(game.sfx.master_db)<0.01,"volume 100 is full")
+	game.menu.cycle_guide()
+	check(game.profile.d["guide"]=="short","guide cycles full -> short")
+	game.menu.cycle_guide()
+	game.menu.cycle_guide()
+	check(game.profile.d["guide"]=="full","guide cycles back to full")
+	game.menu.toggle_setting("reduced")
+	check(game.fx.reduced,"reduced motion reaches the effects")
+	game.menu.toggle_setting("reduced")
+	game.menu.toggle_setting("haptics")
+	check(not game.sfx.haptics,"haptics off reaches the sound player")
+	game.menu.toggle_setting("haptics")
+	# reset needs two taps
+	game.profile.d["coins"]=777
+	game.menu.reset_progress()
+	check(game.profile.d["coins"]==777,"first tap only warns")
+	game.menu.reset_progress()
+	check(game.profile.d["coins"]==500,"second tap resets")
+	# the coach marks run once on the first match, then never again
+	game.profile.d["tutorial_done"]=false
+	game.start_match("practice")
+	check(game.coach==0 and not game.help,"first match starts the coach")
+	for i in game.menu.COACH.size()-1:
+		game.menu.coach_buttons=[Rect2(0,0,1,1),Rect2(10,10,1,1)]
+		game.menu.coach_click(Vector2(10.5,10.5))
+	check(game.coach==game.menu.COACH.size()-1,"coach advances one step per tap")
+	game.menu.coach_click(Vector2(10.5,10.5))
+	check(game.coach==-1 and game.profile.d["tutorial_done"],"the last step ends the coach and remembers it")
+	game.start_match("practice")
+	check(game.coach==-1,"the coach does not return")
 	game.profile.reset()
 	game.profile.save()
 	root.remove_child(game)

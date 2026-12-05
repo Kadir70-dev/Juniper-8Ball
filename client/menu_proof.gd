@@ -37,8 +37,16 @@ func run():
 	await snap("m_shop")
 	game.menu.tab="cloth"
 	await snap("m_shop_tables")
+	game.screen="settings"
+	await snap("m_settings")
 	game.set_physics_process(false)
+	game.profile.d["tutorial_done"]=false
 	game.start_match("cpu","club")
+	for step in 5:
+		game.coach=step
+		await snap("m_coach_%d"%(step+1))
+	game.coach=-1
+	game.profile.d["tutorial_done"]=true
 	game.shot_clock=6.0
 	await snap("m_match_clock")
 	game.winner=0
