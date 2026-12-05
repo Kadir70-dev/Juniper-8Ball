@@ -24,7 +24,7 @@ func run():
 	# a venue match charges its ticket and fixes the computer level
 	game.screen="home"
 	game.start_match("cpu","cafe")
-	check(game.cpu and game.venue_id=="cafe" and game.level==2 and game.profile.d["coins"]==450,"cafe ticket paid, level 2: coins %d"%game.profile.d["coins"])
+	check(game.cpu and game.venue_id=="cafe" and game.level==2 and game.profile.d["coins"]==500,"cafe entry free, level 2: coins %d"%game.profile.d["coins"])
 	# locked venue and a broke player are refused without charging
 	game.screen="home"
 	var coins=game.profile.d["coins"]
@@ -53,7 +53,7 @@ func run():
 	game.winner=-1
 	var c2=game.profile.d["coins"]
 	game.rematch()
-	check(game.profile.d["coins"]==c2-50 and game.reward.is_empty(),"rematch pays the ticket again")
+	check(game.profile.d["coins"]==c2 and game.reward.is_empty(),"rematch is free too")
 	# two players and practice never pay
 	game.start_match("two")
 	var xp=game.profile.d["xp"]
@@ -81,7 +81,7 @@ func run():
 	game.profile.d["xp"]=50*4
 	game.profile.d["coins"]=1000
 	game.start_match("tour")
-	check(game.cpu and game.tour_round==0 and game.level==2 and game.profile.d["coins"]==700,"tournament starts at round 1, level 2, ticket paid")
+	check(game.cpu and game.tour_round==0 and game.level==2 and game.profile.d["coins"]==1000,"tournament starts at round 1, level 2, entry free")
 	check(game.mode_text().contains("1"),"mode label shows the round: "+game.mode_text())
 	game.winner=0
 	game.finish_match()

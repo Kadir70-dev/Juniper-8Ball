@@ -213,14 +213,12 @@ func start_match(mode:String,venue:String=""):
 			return
 		tour_round=0
 		level=profile.TOURNAMENT["levels"][0]
-		menu.say(T("entry_paid")%profile.TOURNAMENT["fee"])
 	if mode=="cpu" and venue!="":
 		if not profile.enter(venue):
 			menu.say(T("need_coins"))
 			return
 		venue_id=venue
 		level=MENU.VENUE_LEVEL[venue]
-		menu.say(T("entry_paid")%profile.venue(venue)["fee"])
 	reset_game()
 	screen="table"
 	if not profile.d["tutorial_done"] and mode!="online":

@@ -125,7 +125,7 @@ func draw_venues():
 		var locked=pr.level()<v["level"]
 		game.panel(r,CARD,14)
 		game.label(Vector2(r.position.x+20,r.position.y+38),T("venue_"+v["id"]),26,MUTE if locked else GOLD,260)
-		game.label(Vector2(r.position.x+20,r.position.y+70),T("fee")+"  "+str(v["fee"]),17,INK,200)
+		game.label(Vector2(r.position.x+20,r.position.y+70),T("free_entry"),17,INK,200)
 		game.label(Vector2(r.position.x+20,r.position.y+96),T("prize")+"  "+str(v["prize"]),17,INK,200)
 		var ok=pr.can_enter(v["id"])
 		var label=T("lock_level")%v["level"] if locked else (T("need_coins") if not ok else T("play"))
@@ -136,7 +136,7 @@ func draw_venues():
 	var tok=pr.can_enter_tournament()
 	game.panel(Rect2(58,512,924,86),CARD,14)
 	game.label(Vector2(78,546),T("tournament"),26,GOLD if pr.level()>=tr["level"] else MUTE,260)
-	game.label(Vector2(78,576),T("tour_sub")+"  ·  "+T("fee")+" "+str(tr["fee"])+"  ·  "+T("prize")+" "+str(tr["prize"]),15,INK,620)
+	game.label(Vector2(78,576),T("tour_sub")+"  ·  "+T("free_entry")+"  ·  "+T("prize")+" "+str(tr["prize"]),15,INK,620)
 	button(Rect2(762,528,200,52),T("lock_level")%tr["level"] if pr.level()<tr["level"] else (T("need_coins") if not tok else T("play")),func(): game.start_match("tour"),true,tok,18)
 	game.label(Vector2(58,630),T("virtual"),14,MUTE,900)
 

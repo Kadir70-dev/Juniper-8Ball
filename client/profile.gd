@@ -4,14 +4,14 @@ extends RefCounted
 const START_COINS = 500
 const DAILY = [50,75,100,150,200,300,500]
 const REFILL = 100
-# Venues: entry ticket and prize in virtual coins, level needed to enter.
+# Venues: entry is free (fee stays 0; there is no coin stake); prize in virtual coins, level needed to enter.
 const VENUES = [
-	{"id":"cafe","fee":50,"prize":90,"level":1},
-	{"id":"club","fee":200,"prize":360,"level":3},
-	{"id":"hall","fee":1000,"prize":1800,"level":6},
-	{"id":"royal","fee":5000,"prize":9000,"level":10}]
-# Tournament: three knockout rounds against computer players of rising level; the ticket is paid once, the prize only to the champion.
-const TOURNAMENT = {"fee":300,"prize":1200,"level":3,"rounds":3,"levels":[2,3,4]}
+	{"id":"cafe","fee":0,"prize":90,"level":1},
+	{"id":"club","fee":0,"prize":360,"level":3},
+	{"id":"hall","fee":0,"prize":1800,"level":6},
+	{"id":"royal","fee":0,"prize":9000,"level":10}]
+# Tournament: three knockout rounds against computer players of rising level; entry is free, the prize only to the champion.
+const TOURNAMENT = {"fee":0,"prize":1200,"level":3,"rounds":3,"levels":[2,3,4]}
 const CUES = [
 	{"id":"classic","price":0,"level":1,"color":"#d1ae79","tip":"#9bcbd4"},
 	{"id":"ash","price":300,"level":2,"color":"#c9c4b4","tip":"#7fb88a"},
@@ -177,8 +177,10 @@ func claim_daily(today:String, yesterday:String) -> int:
 	return c
 
 # A player who cannot afford the cheapest venue gets a small refill once per day.
+const REFILL_BELOW=50
+
 func claim_refill(today:String) -> int:
-	if d["coins"]>=VENUES[0]["fee"] or d["refill_date"]==today: return 0
+	if d["coins"]>=REFILL_BELOW or d["refill_date"]==today: return 0
 	d["refill_date"]=today
 	d["coins"]+=REFILL
 	save()

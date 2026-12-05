@@ -17,14 +17,14 @@ func run():
 	check(PROFILE.rank_for(1)==0 and PROFILE.rank_for(3)==1 and PROFILE.rank_for(7)==2 and PROFILE.rank_for(10)==3 and PROFILE.rank_for(14)==4 and PROFILE.rank_for(40)==5,"rank titles")
 	# venues
 	check(not p.can_enter("club"),"club is locked at level 1")
-	check(p.can_enter("cafe") and p.enter("cafe") and p.d["coins"]==450,"cafe costs 50")
+	check(p.can_enter("cafe") and p.enter("cafe") and p.d["coins"]==500,"cafe entry is free")
 	var coins=p.d["coins"]
 	check(not p.enter("royal") and p.d["coins"]==coins,"a locked venue charges nothing")
 	check(not p.enter("nope"),"unknown venue refused")
 	# result: win pays the prize, xp, unlocks first_win
 	var r=p.record_result(true,"cafe")
 	check(r["coins"]==90 and r["xp"]==60 and r["ach"].has("first_win"),"win result "+str(r))
-	check(p.d["coins"]==450+90+50,"coins include prize and achievement")
+	check(p.d["coins"]==500+90+50,"coins include prize and achievement")
 	check(p.d["wins"]==1 and p.d["streak"]==1 and p.d["played"]==1,"stats after a win")
 	r=p.record_result(false,"cafe")
 	check(r["coins"]==0 and r["xp"]==20 and p.d["streak"]==0 and p.d["losses"]==1,"a loss pays xp only and resets the streak")
@@ -64,13 +64,13 @@ func run():
 	tp.reset()
 	check(not tp.can_enter_tournament() and not tp.enter_tournament(),"tournament is locked below level 3")
 	tp.d["xp"]=50*4
-	check(tp.can_enter_tournament() and tp.enter_tournament() and tp.d["coins"]==200,"tournament ticket 300")
-	tp.d["coins"]=100
-	check(not tp.enter_tournament() and tp.d["coins"]==100,"cannot afford the ticket")
+	check(tp.can_enter_tournament() and tp.enter_tournament() and tp.d["coins"]==500,"tournament entry is free")
+	tp.d["coins"]=0
+	check(tp.enter_tournament() and tp.d["coins"]==0,"free entry needs no coins")
 	tp.refund_tournament()
-	check(tp.d["coins"]==400,"refund returns the ticket")
+	check(tp.d["coins"]==0,"refund of a free entry is nothing")
 	var prize=tp.finish_tournament()
-	check(prize["coins"]==1200 and prize["ach"].has("champion") and tp.d["coins"]==400+1200+300 and tp.d["ach"].has("champion"),"champion prize and achievement: "+str(prize))
+	check(prize["coins"]==1200 and prize["ach"].has("champion") and tp.d["coins"]==1200+300 and tp.d["ach"].has("champion"),"champion prize and achievement: "+str(prize))
 	check(tp.finish_tournament()["ach"].is_empty(),"the champion achievement pays once")
 	DirAccess.remove_absolute("user://profile_test4.cfg")
 	# persistence
