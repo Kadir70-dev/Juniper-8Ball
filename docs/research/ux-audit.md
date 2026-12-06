@@ -16,3 +16,12 @@ screenshots rendered under Xvfb (docs/research/shots/, docs/ux-premium/) and the
 | U7 | Feedback effects | FOUL callout fades over ~1.3 s; when shots follow quickly (CPU), the previous callout can overlap the next note (visible in `nine_midrack.png`). | Noted; acceptable in real time, revisit with phone video. |
 | U8 | RTL | Arabic/Urdu notes render right-to-left; new 9-ball strings render (`nine_midrack_ar.png`). | Translations are drafts; native review still needed. |
 | U9 | Money | Reference tables charge coin entry fees and sell stat cues and random boxes. | Not copied: free entry, cosmetic-only cues, no random items (product rule). |
+
+## Match-screen HUD pass (2026-12-06)
+
+Reference: two owner-supplied screenshots of a commercial pool game's match screen (not stored in the repository). Adopted as
+layout ideas only: player cards with avatars and pocketed-ball trays across the top, a coin chip between them, a vertical
+power control on the right, a round cue-ball spin control, a long tapered cue and a shaded cloth. Not copied: artwork, icons,
+avatars, rail ornaments, colours or text. Everything is drawn in code (client/hud.gd) and can be restyled or replaced.
+Open: phone aspect ratios other than 1040x690 letterbox; no sound or animation change in this pass; avatars are generated
+silhouettes until real profile pictures exist (needs a moderation decision before uploads).

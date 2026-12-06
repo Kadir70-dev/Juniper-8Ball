@@ -7,3 +7,4 @@ client/bin/android/
 *.apk
 *.aab
 client/build_info.txt
+client/android/
