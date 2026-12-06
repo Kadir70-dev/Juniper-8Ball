@@ -12,6 +12,7 @@ const NINE = preload("res://nine.gd")
 const BRACKET = preload("res://bracket.gd")
 const ACCOUNT = preload("res://account.gd")
 const MONETIZE = preload("res://monetize.gd")
+const HUD = preload("res://hud.gd")
 const CLOCK = 30.0   # seconds to take a shot in a venue match
 const SETTINGS = "user://settings.cfg"
 const REPLAY_EXPECTED = "9385aa2e0f1c1817"  # digest for simulation version REPLAY_VERSION; update with every replay-affecting change
@@ -85,6 +86,7 @@ var tour_round = -1   # tournament round being played (0-based), -1 = not in a t
 var tour_done = false # the tournament ended with this result (champion or knocked out)
 var bracket = null    # BRACKET of the running tournament (null outside one)
 var coach = -1   # first-match coach mark step (menu.gd), -1 = not showing
+var felt_tex: Texture2D = null   # radial shading over the cloth (hud.gd)
 var best_visit = 0
 
 static func make_font() -> Font:
@@ -726,11 +728,12 @@ func adjust(p:Vector2):
 	match dragging:
 		"power":
 			var before_step=int(power*20)
-			power=clampf((p.x-185)/213,.03,1)
+			power=HUD.power_from_y(p.y)
 			if sfx!=null and int(power*20)!=before_step: sfx.ui("tick")
 		"spin":
-			spin=clampf((p.x-590)/72,-1,1)
-			vert=clampf((633-p.y)/24,-1,1)
+			var sv=HUD.spin_from_point(p)
+			spin=sv.x
+			vert=sv.y
 		"aim": aim=pos(0).angle_to_point(p-ORIGIN)
 		"replace":
 			var local=p-ORIGIN
@@ -806,8 +809,8 @@ func click(p:Vector2):
 			nudge_hold=0.0
 			aim+=nudge_dir*.003*aim_factor()
 			dragging="nudge"
-		elif Rect2(166,605,250,55).has_point(p): dragging="power"
-		elif Rect2(495,605,188,55).has_point(p): dragging="spin"
+		elif HUD.over_rail(p): dragging="power"
+		elif HUD.over_spin(p): dragging="spin"
 		elif Rect2(ORIGIN-Vector2(20,20),Vector2(840,440)).has_point(p):
 			var local=p-ORIGIN
 			if hand:
@@ -876,35 +879,21 @@ func _draw():
 	label(Vector2(810,37),T("sound_on" if sound else "sound_off"),15,INK,92)
 	label(Vector2(910,37),T("rules"),15,INK,75)
 	draw_line(Vector2(55,56),Vector2(985,56),Color("#42554d"))
-	for i in 2:
-		if practice and i==1: continue
-		var x=100+i*505
-		label(Vector2(x,100),player(i),25,GOLD if turn==i else INK,150)
-		if turn==i and winner<0:
-			draw_line(Vector2(x,109),Vector2(x+150,109),GOLD,2.5)   # whose turn it is
-			var frac=clock_fraction(i)
-			if frac>=0.0:
-				draw_line(Vector2(x,114),Vector2(x+150*frac,114),Color("#d9634e") if frac<=0.18 else Color("#7fb88a"),3)
-		if game_type==9:
-			if turn==i and winner<0:
-				var on=nine_ball_on()
-				label(Vector2(x+160,98),T("ball_on")%on,14,GOLD,90)
-				if on>0: draw_ball(on,Vector2(x+268,92))
-			continue
-		var group=T(["open","solids","stripes"][groups[i]])
-		label(Vector2(x+160,98),group,14,MUTE,68)
-		if groups[i]:
-			var start=1 if groups[i]==1 else 9
-			for j in 7:
-				draw_circle(Vector2(x+234+j*14,91),5,Color(COLORS[j+1]) if read(2,start+j)<0 else Color("#31463f"),true,-1,true)
+	HUD.draw_cards(self)
 	panel(Rect2(85,121,870,465),Color("#091412"),27)
 	panel(Rect2(88,118,864,464),Color("#825738"),25)
 	panel(Rect2(93,123,854,454),Color("#513527"),21)
 	panel(Rect2(102,132,836,436),Color("#246351"),15)
 	draw_rect(Rect2(ORIGIN,Vector2(800,400)),profile.cloth_color())
+	if felt_tex==null: felt_tex=HUD.felt_shade()
+	draw_texture_rect(felt_tex,Rect2(ORIGIN,Vector2(800,400)),false)
+	draw_rect(Rect2(ORIGIN,Vector2(800,400)),Color(0,0,0,.30),false,2.0)   # cushion nose shadow
+	draw_rect(Rect2(ORIGIN+Vector2(-1,-1),Vector2(802,402)),Color(1,1,1,.07),false,1.0)
 	draw_line(ORIGIN+Vector2(200,0),ORIGIN+Vector2(200,400),Color(1,1,1,.08),1)
 	for h in 6:
 		var p=ORIGIN+HOLES[h]
+		draw_circle(p,20.5,Color(0,0,0,.28),true,-1,true)
+		draw_arc(p,23,0,TAU,40,Color("#c9a45c"),1.8,true)   # brass ring
 		draw_circle(p,18,Color("#a27b4e"),true,-1,true)
 		draw_circle(p,15.7,Color("#101917"),true,-1,true)
 		if called==h: draw_arc(p,21,0,TAU,48,GOLD,3,true)
@@ -931,34 +920,19 @@ func _draw():
 		else:
 			draw_dashed_line(q+v*11,ORIGIN+g["end"],white,1.5,6,true)
 			if gm=="full": draw_line(ORIGIN+g["end"],ORIGIN+g["bounce_end"],Color(1,1,1,.3),1.2,true)
-		draw_line(q-v*16,q-v*minf(102,20+power*85),profile.cue_color(),4,true)
-		draw_line(q-v*14,q-v*18,profile.cue_tip(),4,true)
+		HUD.draw_cue(self,q,v,minf(102,20+power*85))
 	if fx!=null:
 		var lunge=fx.cue_lunge()
 		if lunge>=0.0 and running:
 			var dir=Vector2.from_angle(fx.strike_aim)
 			var tip=16.0+(minf(102.0,20.0+fx.strike_power*85.0)-16.0)*lunge
 			var base=ORIGIN+pos(0) if lunge>0.02 else ORIGIN+pos(0)
-			draw_line(base-dir*(tip+170.0),base-dir*tip,profile.cue_color(),4,true)
-			draw_line(base-dir*(tip+2.0),base-dir*tip,profile.cue_tip(),4,true)
+			HUD.draw_cue(self,base,dir,tip)
 		fx.draw(self,font)
 	label(Vector2(100,604),note,16,GOLD,650)
-	label(Vector2(100,642),T("power"),16,INK,80)
-	draw_line(Vector2(185,635),Vector2(398,635),Color("#40554d"),5)
-	var cool=Color("#7fb88a")
-	var hot=Color("#d9634e")
-	for k in 24:   # the fill warms from green through gold to red as the shot gets harder
-		var a=k/24.0
-		var b=(k+1)/24.0
-		if a>=power: break
-		var shade=cool.lerp(GOLD,minf(1.0,a*2.0)) if a<0.5 else GOLD.lerp(hot,(a-0.5)*2.0)
-		draw_line(Vector2(185+213*a,635),Vector2(185+213*minf(b,power),635),shade,5)
-	draw_circle(Vector2(185+213*power,635),8,INK,true,-1,true)
-	label(Vector2(447,642),T("spin"),16,INK,65)
-	panel(Rect2(518,609,144,48),Color("#2c4a41"),7)   # cue-ball face: x = side spin, y = top (up) / back (down) spin
-	draw_line(Vector2(590,611),Vector2(590,655),Color("#40554d"),1.5)
-	draw_line(Vector2(520,633),Vector2(660,633),Color("#40554d"),1.5)
-	draw_circle(Vector2(590+spin*72,633-vert*24),7,GOLD,true,-1,true)
+	HUD.draw_rail(self)
+	HUD.draw_spin(self)
+	label(Vector2(300,642),T("power")+"  "+str(roundi(power*100.0))+"%",18,INK,200)
 	for k in 2:
 		panel(Rect2(676+k*48,612,44,48),Color("#2c4a41"),7)
 		label(Vector2(676+k*48,643),"‹" if k==0 else "›",26,INK,44,true)

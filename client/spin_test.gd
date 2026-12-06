@@ -11,16 +11,34 @@ func run():
 	game.help=false
 	game.cpu=false
 	game.set_physics_process(false)
-	# Pad spans x 518..662 (side) and y 609..657 (vertical), centre (590,633).
-	game.click(Vector2(590+36,633-12))
-	game.adjust(Vector2(590+36,633-12))
+	# The spin ball is a circle of radius 22 around (130,636); the strike point is limited to the unit circle.
+	var c=Vector2(130,636)
+	game.click(c+Vector2(11,-11))
+	game.adjust(c+Vector2(11,-11))
 	if absf(game.spin-.5)>1e-6 or absf(game.vert-.5)>1e-6:
 		fails+=1
 		print("FAIL pad: spin %f vert %f" % [game.spin,game.vert])
-	game.adjust(Vector2(590,633+60))
-	if game.vert!=-1.0:
+	game.adjust(c+Vector2(0,60))
+	if absf(game.vert+1.0)>1e-5 or absf(game.spin)>1e-5:
 		fails+=1
-		print("FAIL pad clamp: vert %f" % game.vert)
+		print("FAIL pad clamp: vert %f spin %f" % [game.vert,game.spin])
+	game.adjust(c+Vector2(60,-60))
+	if Vector2(game.spin,game.vert).length()>1.00001:
+		fails+=1
+		print("FAIL pad corner stays on the ball: %f" % Vector2(game.spin,game.vert).length())
+	game.dragging="power"
+	game.adjust(Vector2(987,146))
+	if absf(game.power-1.0)>1e-6:
+		fails+=1
+		print("FAIL rail top is full power: %f" % game.power)
+	game.adjust(Vector2(987,562))
+	if absf(game.power-.03)>1e-6:
+		fails+=1
+		print("FAIL rail bottom is minimum power: %f" % game.power)
+	game.adjust(Vector2(987,354))
+	if absf(game.power-.5)>1e-6:
+		fails+=1
+		print("FAIL rail middle is half power: %f" % game.power)
 	game.dragging=""
 	game.aim=0.0
 	game.power=.5
