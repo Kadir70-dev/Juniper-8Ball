@@ -11,6 +11,8 @@ func run():
 	check(PREMIUM.centered_offset(Vector2(1040,690))==Vector2.ZERO,"base layout unchanged")
 	check(PREMIUM.centered_offset(Vector2(1495,690))==Vector2(227.5,0),"wide canvas centres without changing table units")
 	check(PREMIUM.centered_offset(Vector2(1040,800))==Vector2(0,55),"tall canvas centres")
+	check(PREMIUM.lounge_texture()!=null,"cinematic asset decodes")
+	check(PREMIUM.felt_texture()!=null and PREMIUM.wood_texture()!=null,"material textures generated")
 	for i in 16:
 		var tex=PREMIUM.ball_texture(i)
 		check(tex!=null and tex.get_width()==80,"ball texture %d"%i)
@@ -26,21 +28,49 @@ func run():
 	await process_frame
 	await process_frame
 	check(game.menu.hits.size()>=9,"home has all primary navigation actions")
+	var bounds=Rect2(0,0,1040,690)
+	for i in game.menu.hits.size():
+		var hit:Rect2=game.menu.hits[i]["r"]
+		check(bounds.encloses(hit),"home hit area stays inside logical canvas")
+		for j in range(i+1,game.menu.hits.size()):
+			check(not hit.intersects(game.menu.hits[j]["r"]),"home hit areas do not overlap")
+	for lang in ["en","ar","hi","ur","bn"]:
+		game.set_lang(lang)
+		game.queue_redraw()
+		await process_frame
+		await process_frame
+		check(game.menu.hits.size()>=9,"navigation available in "+lang)
+	game.set_lang("en")
 	game.menu.click(Vector2(70,175))
 	check(game.screen=="venues","hero opens venues")
 	game.screen="home"
 	game.queue_redraw()
 	await process_frame
 	await process_frame
-	game.menu.click(Vector2(70,300))
+	game.menu.click(Vector2(70,270))
 	check(game.is_online(),"online button starts online mode")
 	game.online.close()
 	game.screen="home"
 	game.queue_redraw()
 	await process_frame
 	await process_frame
-	game.menu.click(Vector2(70,400))
+	game.menu.click(Vector2(70,450))
 	check(game.screen=="shop","shop button remains reachable")
+	for screen in ["venues","profile","shop","settings","missions"]:
+		game.screen=screen
+		game.queue_redraw()
+		await process_frame
+		await process_frame
+		check(game.menu.hits.size()>0,screen+" is interactive")
+	var prior_reduced=game.profile.d["reduced"]
+	game.profile.d["reduced"]=true
+	game.apply_settings()
+	game.screen="home"
+	await process_frame
+	await process_frame
+	check(game.transition_left==0.0,"reduced motion disables the screen fade")
+	game.profile.d["reduced"]=prior_reduced
+	game.apply_settings()
 	game.start_match("two")
 	game.help=false
 	game.coach=-1

@@ -70,7 +70,8 @@ func wallet(x:float, y:float):
 
 func draw():
 	hits.clear()
-	PREMIUM.background(game)
+	if game.screen=="home": PREMIUM.club_background(game)
+	else: PREMIUM.background(game)
 	match game.screen:
 		"home": draw_home()
 		"venues": draw_venues()
@@ -97,44 +98,54 @@ func claim_daily():
 		say(T("coins_gain")%c)
 		if game.sfx!=null: game.sfx.play("win",-6.0)
 
+func home_tile(r:Rect2, title:String, action:Callable, glyph:String, accent:bool=false):
+	PREMIUM.surface(game,r,Color("#1a2b2c"),12,accent)
+	PREMIUM.icon(game,glyph,r.position+Vector2(30,31))
+	game.label(Vector2(r.position.x+54,r.position.y+39),title,19,INK,r.size.x-64)
+	hits.append({"r":r,"a":action})
+
 func draw_home():
 	var pr=game.profile
-	game.label(Vector2(58,76),"JUNIPER",44,GOLD)
-	game.label(Vector2(58,106),"BILLIARD CLUB",18,MUTE)
-	wallet(682,44)
-	var x=58
-	var hero=Rect2(x,150,462,110)
-	PREMIUM.surface(game,hero,Color("#25483d"),16,true)
-	PREMIUM.hero_art(game,hero.position+Vector2(290,9))
-	game.label(hero.position+Vector2(24,44),T("play"),32,INK,255)
-	PREMIUM.surface(game,Rect2(hero.position+Vector2(24,62),Vector2(218,32)),GOLD,8,true,false)
-	game.label(hero.position+Vector2(24,84),T("mode_eight")+"  /  "+T("mode_nine"),15,PREMIUM.DARK_INK,218,true)
-	hits.append({"r":hero,"a":func(): game.screen="venues"})
-	button(Rect2(x+486,150,214,110),T("practice"),func(): game.start_match("practice"),false,true,24)
-	button(Rect2(x+714,150,210,110),T("two"),func(): game.start_match("two"),false,true,20)
-	button(Rect2(x,280,462,70),T("online"),func(): game.start_match("online"),false,true,24)
-	button(Rect2(x+486,280,214,70),T("profile"),func(): game.screen="profile",false,true,22)
+	game.label(Vector2(56,50),"JUNIPER",36,GOLD)
+	game.label(Vector2(58,77),"BILLIARD CLUB",16,INK)
+	wallet(682,23)
+	# The cinematic club is the hero, not a screenshot of a UI. All actions remain live.
+	game.label(Vector2(58,133),T("mode_eight")+"  /  "+T("mode_nine"),17,GOLD,310)
+	var play=Rect2(58,153,300,72)
+	PREMIUM.surface(game,play,GOLD,14,true)
+	game.label(Vector2(78,199),T("play"),31,PREMIUM.DARK_INK,224)
+	game.label(Vector2(306,199),"›",34,PREMIUM.DARK_INK,34,true)
+	hits.append({"r":play,"a":func(): game.screen="venues"})
+	var online=Rect2(58,239,300,62)
+	PREMIUM.surface(game,online,Color("#162b2b"),13,true)
+	game.label(Vector2(78,279),T("online"),24,INK,224)
+	game.label(Vector2(306,279),"›",28,GOLD,34,true)
+	hits.append({"r":online,"a":func(): game.start_match("online")})
 	var ready=0
 	for id in pr.d["mission_ids"]:
 		if pr.mission_progress(id)>=pr.mission(id)["goal"] and not pr.d["mission_claimed"].has(id): ready+=1
-	button(Rect2(x+714,280,210,70),T("missions")+(" (%d)"%ready if ready>0 else ""),open_missions,ready>0,true,20)
-	button(Rect2(x,370,462,70),T("shop"),func(): game.screen="shop",false,true,24)
-	button(Rect2(x+486,370,214,70),T("settings"),func(): game.screen="settings",false,true,22)
-	button(Rect2(x+714,370,210,70),T("rules"),open_rules,false,true,22)
-	# Daily reward card
-	var day=game.profile.d["daily_day"]
+	home_tile(Rect2(58,350,222,62),T("practice"),func(): game.start_match("practice"),"practice")
+	home_tile(Rect2(292,350,222,62),T("two"),func(): game.start_match("two"),"two")
+	home_tile(Rect2(526,350,222,62),T("profile"),func(): game.screen="profile","profile")
+	home_tile(Rect2(760,350,222,62),T("missions")+(" (%d)"%ready if ready>0 else ""),open_missions,"missions",ready>0)
+	home_tile(Rect2(58,424,300,62),T("shop"),func(): game.screen="shop","shop")
+	home_tile(Rect2(370,424,300,62),T("settings"),func(): game.screen="settings","settings")
+	home_tile(Rect2(682,424,300,62),T("rules"),open_rules,"rules")
+	var x=58.0
+	var day=pr.d["daily_day"]
 	var avail=pr.daily_available(today())
-	PREMIUM.surface(game,Rect2(x,460,924,110),CARD,16)
-	game.label(Vector2(x+22,500),T("daily"),24,GOLD,300)
+	PREMIUM.surface(game,Rect2(x,510,924,116),Color("#142324"),16)
+	game.label(Vector2(x+22,548),T("daily"),24,GOLD,300)
 	var next_day=(day+1 if pr.d["daily_date"]==yesterday() else 1)
 	if next_day>pr.DAILY.size(): next_day=1
 	for i in pr.DAILY.size():
 		var on=(i+1)<=day and not avail or ((i+1)<next_day and avail)
-		game.panel(Rect2(x+22+i*78,516,70,40),GOLD if on else Color("#101e1e"),8)
-		game.label(Vector2(x+22+i*78,542),str(pr.DAILY[i]),16,Color("#182820") if on else INK,70,true)
-	if avail: button(Rect2(x+740,486,160,64),T("claim")+" +%d"%pr.DAILY[next_day-1],claim_daily,true,true,18)
-	else: game.label(Vector2(x+740,524),T("come_back"),16,MUTE,150,true)
-	game.label(Vector2(58,610),T("virtual"),14,MUTE,900)
+		var r=Rect2(x+22+i*78,562,70,44)
+		PREMIUM.surface(game,r,GOLD if on else Color("#0d191a"),8,on,false)
+		game.label(Vector2(r.position.x,r.position.y+28),str(pr.DAILY[i]),16,PREMIUM.DARK_INK if on else INK,70,true)
+	if avail: button(Rect2(x+740,536,160,68),T("claim")+" +%d"%pr.DAILY[next_day-1],claim_daily,true,true,18)
+	else: game.label(Vector2(x+740,575),T("come_back"),16,MUTE,150,true)
+	game.label(Vector2(58,653),T("virtual"),14,MUTE,900)
 
 # ---- online account and leaderboards (account.gd does the HTTP; these screens only draw and dispatch) -----------------------
 var name_edit: LineEdit = null
@@ -350,7 +361,9 @@ func draw_venues():
 		var v=pr.VENUES[i]
 		var r=Rect2(58+(i%2)*466,160+(i/2)*140,458,120)
 		var locked=pr.level()<v["level"]
-		PREMIUM.surface(game,r,CARD,14)
+		PREMIUM.surface(game,r,CARD,14,not locked)
+		var venue_colors=[Color("#1e644f"),Color("#28426a"),Color("#7a303d"),Color("#24564a")]
+		PREMIUM.mini_table(game,Rect2(r.position+Vector2(310,12),Vector2(124,40)),venue_colors[i])
 		game.label(Vector2(r.position.x+20,r.position.y+38),T("venue_"+v["id"]),26,MUTE if locked else GOLD,260)
 		game.label(Vector2(r.position.x+20,r.position.y+70),T("free_entry"),17,INK,200)
 		game.label(Vector2(r.position.x+20,r.position.y+96),T("prize")+"  "+str(v["prize"]),17,INK,200)
@@ -387,8 +400,10 @@ func draw_bracket():
 		for i in count:
 			var cy=230.0+104.0*(i*(1<<r))+52.0*((1<<r)-1)   # centred between the two matches that feed it
 			var rect=Rect2(xs[r],cy-32,250,64)
-			game.panel(rect,CARD,10)
 			var m=ms[i] if i<ms.size() else {}
+			var own=not m.is_empty() and (m["a"]==0 or m["b"]==0)
+			PREMIUM.surface(game,rect,CARD,10,own)
+			game.draw_line(Vector2(rect.position.x+10,rect.position.y+32),Vector2(rect.end.x-10,rect.position.y+32),Color("#435856"),1,true)
 			for side in 2:
 				var id=-1
 				if not m.is_empty(): id=m["a"] if side==0 else m["b"]
@@ -401,7 +416,11 @@ func draw_bracket():
 					if m["winner"]!=-1 and m["winner"]!=id: col=MUTE
 				game.label(Vector2(rect.position.x+14,y),nm,18,col,220)
 			if r<b.ROUNDS-1:
-				game.draw_line(Vector2(rect.end.x,cy),Vector2(rect.end.x+30,cy),Color("#42554d"))
+				var next_y=230.0+104.0*((i/2)*(1<<(r+1)))+52.0*((1<<(r+1))-1)
+				var middle=rect.end.x+30
+				game.draw_line(Vector2(rect.end.x,cy),Vector2(middle,cy),Color("#758e82"),2,true)
+				game.draw_line(Vector2(middle,cy),Vector2(middle,next_y),Color("#758e82"),2,true)
+				game.draw_line(Vector2(middle,next_y),Vector2(xs[r+1],next_y),Color("#758e82"),2,true)
 	var opp=b.opponent()
 	if opp>=0 and game.tour_round>=0:
 		game.label(Vector2(678,606),b.name_of(opp)+" · "+T("lv%d"%game.level),17,INK,300)
@@ -453,13 +472,10 @@ func draw_shop():
 		var r=Rect2(58+(i%3)*312,226+(i/3)*160,300,146)
 		PREMIUM.surface(game,r,CARD,14)
 		if tab=="cue":
-			PREMIUM.cue_preview(game,r.position+Vector2(24,30),r.position+Vector2(272,30),Color(it["color"]),Color(it["tip"]),7)
+			game.panel(Rect2(r.position+Vector2(15,9),Vector2(270,43)),Color("#0e1b1c"),9)
+			PREMIUM.cue_preview(game,r.position+Vector2(26,36),r.position+Vector2(274,24),Color(it["color"]),Color(it["tip"]),8)
 		else:
-			PREMIUM.surface(game,Rect2(r.position.x+24,r.position.y+13,252,34),Color("#634a35"),8,false,false)
-			game.panel(Rect2(r.position.x+29,r.position.y+18,242,24),Color(it["color"]),5)
-			for xx in [34,150,266]:
-				for yy in [19,41]:
-					game.draw_circle(r.position+Vector2(xx,yy),3.5,Color("#0b1219"),true,-1,true)
+			PREMIUM.mini_table(game,Rect2(r.position.x+24,r.position.y+10,252,40),Color(it["color"]))
 		game.label(Vector2(r.position.x+20,r.position.y+72),T(("cue_" if tab=="cue" else "cloth_")+it["id"]),20,GOLD,236)
 		var have=owned.has(it["id"])
 		var cur=pr.d[tab]==it["id"]

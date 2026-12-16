@@ -87,6 +87,8 @@ var tour_round = -1   # tournament round being played (0-based), -1 = not in a t
 var tour_done = false # the tournament ended with this result (champion or knocked out)
 var bracket = null    # BRACKET of the running tournament (null outside one)
 var coach = -1   # first-match coach mark step (menu.gd), -1 = not showing
+var transition_left=0.0
+var last_visual_screen=""
 var felt_tex: Texture2D = null   # radial shading over the cloth (hud.gd)
 var best_visit = 0
 
@@ -611,6 +613,14 @@ func resolve_practice(scratch:bool):
 	queue_redraw()
 
 func _process(delta):
+	# Presentation only: a short fade on navigation; never delays input or simulation.
+	if last_visual_screen!=screen:
+		last_visual_screen=screen
+		transition_left=0.0 if profile==null or profile.d.get("reduced",false) or (fx!=null and fx.reduced) else .20
+		queue_redraw()
+	if transition_left>0.0:
+		transition_left=maxf(0.0,transition_left-delta)
+		queue_redraw()
 	if menu!=null: menu.process(delta)
 	if online!=null: online.process(delta)
 	if fx!=null:
@@ -862,9 +872,15 @@ func panel(rect:Rect2,color:Color,r:int=12):
 func draw_ball(i:int,p:Vector2):
 	PREMIUM.ball(self,i,p)
 
+func draw_transition():
+	if transition_left<=0: return
+	draw_set_transform(Vector2.ZERO)
+	draw_rect(Rect2(-position,get_viewport_rect().size),Color(.012,.023,.024,.38*transition_left/.20))
+
 func _draw():
 	if screen!="table":
 		menu.draw()
+		draw_transition()
 		return
 	PREMIUM.background(self)
 	if fx!=null: draw_set_transform(fx.shake_offset())
@@ -879,6 +895,7 @@ func _draw():
 	HUD.draw_cards(self)
 	PREMIUM.table_frame(self)
 	draw_rect(Rect2(ORIGIN,Vector2(800,400)),profile.cloth_color())
+	draw_texture_rect(PREMIUM.felt_texture(),Rect2(ORIGIN,Vector2(800,400)),false)
 	if felt_tex==null: felt_tex=HUD.felt_shade()
 	draw_texture_rect(felt_tex,Rect2(ORIGIN,Vector2(800,400)),false)
 	draw_rect(Rect2(ORIGIN,Vector2(800,400)),Color(0,0,0,.30),false,2.0)   # cushion nose shadow
@@ -951,6 +968,7 @@ func _draw():
 			label(Vector2(322,386),T("keep"),18,INK,190,true)
 			label(Vector2(520,386),T("new_rack"),18,GOLD,165,true)
 		else:
+			PREMIUM.result_trim(self)
 			label(Vector2(290,265),T("done"),16,GOLD,460,true)
 			label(Vector2(290,314),T("wins")%player(winner),32,INK,460,true)
 			PREMIUM.surface(self,Rect2(400,335,240,59),GOLD,12,true)
@@ -966,3 +984,4 @@ func _draw():
 	if online!=null: online.draw()
 	if coach>=0: menu.draw_coach()
 	if fx!=null: fx.draw_top(self)
+	draw_transition()
