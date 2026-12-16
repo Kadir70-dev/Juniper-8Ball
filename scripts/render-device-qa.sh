@@ -1,0 +1,67 @@
+#!/usr/bin/env bash
+# Runs only on a booted Android test device/emulator and a debuggable APK.
+set -euo pipefail
+apk=${1:?debug APK required}
+out=${2:?output directory required}
+pkg=com.kadir70dev.juniper8ball
+mkdir -p "$out"
+adb wait-for-device
+adb shell input keyevent 82
+adb install -r "$apk"
+adb shell monkey -p "$pkg" 1 >/dev/null
+sleep 5
+adb shell am force-stop "$pkg"
+adb shell run-as "$pkg" mkdir -p files
+adb shell run-as "$pkg" touch files/device_qa.flag
+adb logcat -c
+adb shell monkey -p "$pkg" 1 >/dev/null
+wait_log() {
+  local pattern=$1
+  for j in $(seq 1 45); do
+    if adb logcat -d | grep -F "$pattern" > /dev/null; then return 0; fi
+    sleep 1
+  done
+  adb logcat -d > "$out/logcat.txt"
+  echo "Missing device evidence: $pattern" >&2
+  return 1
+}
+wait_log 'DEVICE_QA READY'
+sleep 4
+adb exec-out screencap -p > "$out/home.png"
+# ADB pixels are mapped from the actual screenshot extent into the centred 1040x690 logical canvas.
+tap_at() {
+  local x=$1 y=$2
+  read -r px py < <(python3 - "$out/home.png" "$x" "$y" <<'PY'
+import struct,sys
+with open(sys.argv[1],"rb") as f:
+    b=f.read(24)
+w,h=struct.unpack(">II",b[16:24])
+assert w>h, f"Expected landscape, got {w}x{h}"
+scale=min(w/1040,h/690)
+print(round((w-1040*scale)/2+float(sys.argv[2])*scale),round((h-690*scale)/2+float(sys.argv[3])*scale))
+PY
+)
+  adb shell input tap "$px" "$py"
+}
+tap_at 400 380
+wait_log 'DEVICE_QA PHASE table'
+sleep 4
+adb exec-out screencap -p > "$out/table.png"
+tap_at 850 635
+wait_log 'DEVICE_QA SHOT_ACCEPTED'
+adb exec-out screencap -p > "$out/break.png"
+sleep 6
+adb exec-out run-as "$pkg" cat files/device_qa.json > "$out/frame-times.json"
+adb logcat -d > "$out/logcat.txt"
+adb shell dumpsys gfxinfo "$pkg" > "$out/gfxinfo.txt"
+adb shell getprop ro.product.model > "$out/device.txt"
+adb shell getprop ro.build.version.release >> "$out/device.txt"
+adb shell run-as "$pkg" rm -f files/device_qa.flag
+python3 - "$out/frame-times.json" <<'PY'
+import json,sys
+p=json.load(open(sys.argv[1]))
+assert 'home' in p and 'table' in p, p
+for name, metrics in p.items():
+    print(name, 'fps=', round(metrics['fps'],2), 'p95_ms=',round(metrics['p95_ms'],2))
+PY
+echo "Android emulator touch / launch / shot smoke test PASSED"

@@ -194,6 +194,9 @@ func _ready():
 	if not ONLINE.load_saved().is_empty(): online.open()   # a saved seat: take it back
 	elif DisplayServer.get_name()!="headless" and not OS.get_cmdline_user_args().has("--table") and ONLINE_UI.arg("drive")=="": screen="home"
 	if OS.is_debug_build() and ONLINE_UI.arg("drive")!="": add_child(DRIVER.new(self))
+	if OS.is_debug_build() and FileAccess.file_exists("user://device_qa.flag"):
+		var probe=load("res://device_qa.gd")
+		add_child(probe.new(self))
 
 # Keep native table coordinates stable while using the full aspect-ratio canvas.
 func update_layout():

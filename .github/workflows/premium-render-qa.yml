@@ -1,0 +1,119 @@
+name: Premium render and Android QA
+on:
+  workflow_dispatch:
+  push:
+    branches: [feature/premium-ui-refresh-2026-12-16]
+permissions:
+  contents: read
+concurrency:
+  group: premium-qa-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  GODOT_VERSION: 4.7.2-stable
+  ANDROID_NDK: 29.0.14206865
+jobs:
+  render:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install software display
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq xvfb xauth libgl1-mesa-dri
+      - name: Godot pinned runtime
+        run: |
+          base=https://github.com/godotengine/godot/releases/download/$GODOT_VERSION
+          mkdir -p "$HOME/godot" && cd "$HOME/godot"
+          curl -fsSLO "$base/SHA512-SUMS.txt"
+          curl -fsSLO "$base/Godot_v4.7.2-stable_linux.x86_64.zip"
+          grep ' Godot_v4.7.2-stable_linux.x86_64.zip$' SHA512-SUMS.txt | sha512sum -c -
+          unzip -q Godot_v4.7.2-stable_linux.x86_64.zip
+          chmod +x Godot_v4.7.2-stable_linux.x86_64
+          echo "GODOT_BIN=$HOME/godot/Godot_v4.7.2-stable_linux.x86_64" >> "$GITHUB_ENV"
+      - name: Render standard and wide layouts
+        run: |
+          mkdir -p client/bin client/.godot qa
+          printf '%s\n' res://pool.gdextension > client/.godot/extension_list.cfg
+          g++ -std=c++20 -O2 -ffp-contract=off -shared -fPIC physics/pool.cpp physics/adapter.cpp -o client/bin/libpool.so
+          for resolution in 1040x690 2340x1080; do
+            mkdir -p "$PWD/qa/$resolution"
+            timeout 120 xvfb-run -a -s "-screen 0 ${resolution}x24" env LIBGL_ALWAYS_SOFTWARE=1 XDG_DATA_HOME="$(mktemp -d)" JUNIPER_SHOTS="$PWD/qa/$resolution" "$GODOT_BIN" --path client --resolution "$resolution" --disable-vsync -s res://render_qa.gd 2>&1 | tee "$PWD/qa/$resolution/run.log"
+            grep -F 'Render QA failures: 0' "$PWD/qa/$resolution/run.log"
+            test -s "$PWD/qa/$resolution/frame-times.json"
+          done
+          cat qa/*/frame-times.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: premium-render-evidence
+          path: qa/
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Install SDK and emulator image
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.1.0" "ndk;$ANDROID_NDK" "emulator" "platform-tools" "system-images;android-35;google_apis;x86_64" >/dev/null
+      - name: Runtime and templates (checksum verified)
+        run: |
+          base=https://github.com/godotengine/godot/releases/download/$GODOT_VERSION
+          mkdir -p "$HOME/godot" && cd "$HOME/godot"
+          curl -fsSLO "$base/SHA512-SUMS.txt"
+          curl -fsSLO "$base/Godot_v4.7.2-stable_linux.x86_64.zip"
+          curl -fsSLO "$base/Godot_v4.7.2-stable_export_templates.tpz"
+          grep -E ' (Godot_v4.7.2-stable_linux.x86_64.zip|Godot_v4.7.2-stable_export_templates.tpz)$' SHA512-SUMS.txt | sha512sum -c -
+          unzip -q Godot_v4.7.2-stable_linux.x86_64.zip
+          chmod +x Godot_v4.7.2-stable_linux.x86_64
+          dest="$HOME/.local/share/godot/export_templates/4.7.2.stable"
+          mkdir -p "$dest"
+          unzip -qj Godot_v4.7.2-stable_export_templates.tpz templates/android_debug.apk templates/android_release.apk templates/android_source.zip templates/version.txt -d "$dest"
+          echo "GODOT_BIN=$HOME/godot/Godot_v4.7.2-stable_linux.x86_64" >> "$GITHUB_ENV"
+      - name: Build debuggable dual ABI APK for emulator and ARM phones
+        run: |
+          export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/$ANDROID_NDK"
+          bash scripts/build-android.sh
+          ks="$HOME/.local/share/godot/keystores/debug.keystore"
+          mkdir -p "$(dirname "$ks")" "$HOME/.config/godot" build
+          keytool -genkeypair -keystore "$ks" -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+          cat > "$HOME/.config/godot/editor_settings-4.7.tres" <<SETTINGS
+          [gd_resource type="EditorSettings" format=3]
+          [resource]
+          export/android/android_sdk_path = "$ANDROID_HOME"
+          export/android/java_sdk_path = "$JAVA_HOME"
+          export/android/debug_keystore = "$ks"
+          export/android/debug_keystore_user = "androiddebugkey"
+          export/android/debug_keystore_pass = "android"
+          SETTINGS
+          sed -i '0,/architectures\/x86_64=false/s//architectures\/x86_64=true/' client/export_presets.cfg
+          "$GODOT_BIN" --headless --path client --editor --import
+          "$GODOT_BIN" --headless --path client --export-debug "Android debug" "$PWD/build/juniper-qa.apk"
+          "$ANDROID_HOME/build-tools/36.1.0/apksigner" verify build/juniper-qa.apk
+          unzip -l build/juniper-qa.apk | grep 'lib/x86_64/libpool.so'
+      - name: Boot virtual Android and exercise touch
+        run: |
+          mkdir -p qa/android
+          if [[ ! -e /dev/kvm ]]; then echo "KVM unavailable; emulator cannot be verified" | tee qa/android/blocker.txt; exit 1; fi
+          sudo chmod a+rw /dev/kvm
+          echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd -n juniperqa -k "system-images;android-35;google_apis;x86_64" --force
+          "$ANDROID_HOME/emulator/emulator" -avd juniperqa -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > qa/android/emulator.log 2>&1 &
+          emu=$!
+          trap 'kill $emu 2>/dev/null || true' EXIT
+          for j in $(seq 1 120); do
+            if [[ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" == 1 ]]; then break; fi
+            sleep 2
+          done
+          test "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1
+          adb shell wm size 1080x2340
+          bash scripts/render-device-qa.sh build/juniper-qa.apk qa/android
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: premium-android-evidence
+          path: |
+            qa/android/
+            build/juniper-qa.apk
