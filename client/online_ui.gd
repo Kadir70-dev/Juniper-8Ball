@@ -3,6 +3,7 @@ extends RefCounted
 # Every shot, from either player, is applied to the local engine only when the server sends it (the same input on the same
 # engine gives the same table), then the server's ruling replaces the local rules. Cue-ball placement and the called pocket
 # use the table's own touch handlers; the shot is sent instead of struck.
+const PREMIUM = preload("res://premium.gd")
 const ONLINE = preload("res://online.gd")
 const DEFAULT_URL = "ws://127.0.0.1:7778/ws"
 const DEFAULT_PORT = 7778
@@ -615,34 +616,34 @@ func draw():
 		return
 	t.draw_rect(Rect2(0,0,1040,690),Color(0,0,0,.62))
 	t.draw_set_transform(Vector2(0,-lift))
-	t.panel(Rect2(250,170,540,340),Color("#142924"),16)
+	PREMIUM.surface(t,Rect2(250,170,540,340),Color("#19272d"),18,true)
 	t.label(Vector2(280,222),t.T("online"),28,t.GOLD,480)
 	if screen=="waiting":
 		t.label(Vector2(280,320),net.room,64,t.INK,480,true)
 		t.label(Vector2(280,372),t.T("waiting_for")%net.room,17,t.MUTE,480)
 		t.label(Vector2(280,432),message,17,t.GOLD,480)
-		t.panel(Rect2(405,452,230,44),Color("#2c4a41"),8)
+		PREMIUM.surface(t,Rect2(405,452,230,44),Color("#293c40"),10)
 		t.label(Vector2(405,483),t.T("back"),18,t.INK,230,true)
 		t.draw_set_transform(Vector2.ZERO)
 		return
 	if screen=="searching":
 		t.label(Vector2(280,330),t.T("searching"),24,t.INK,480,true)
 		t.label(Vector2(280,380),message,16,t.GOLD,480,true)
-		t.panel(Rect2(405,452,230,44),Color("#2c4a41"),8)
+		PREMIUM.surface(t,Rect2(405,452,230,44),Color("#293c40"),10)
 		t.label(Vector2(405,483),t.T("back"),18,t.INK,230,true)
 		t.draw_set_transform(Vector2.ZERO)
 		return
-	t.panel(Rect2(420,190,110,40),Color("#2c4a41"),8)
+	PREMIUM.surface(t,Rect2(420,190,110,40),Color("#293c40"),10)
 	t.label(Vector2(420,217),t.T("mode_nine" if game==9 else "mode_eight"),16,t.INK,110,true)
-	t.panel(Rect2(540,190,220,40),t.GOLD,8)
+	PREMIUM.surface(t,Rect2(540,190,220,40),t.GOLD,10,true)
 	t.label(Vector2(540,217),t.T("quick_match"),17,Color("#182820"),220,true)
 	t.label(Vector2(280,268),t.T("server"),14,t.MUTE,480)
 	t.label(Vector2(280,338),t.T("room_code"),14,t.MUTE,230)
-	t.panel(Rect2(530,346,230,40),t.GOLD,8)
+	PREMIUM.surface(t,Rect2(530,346,230,40),t.GOLD,10,true)
 	t.label(Vector2(530,374),t.T("join_room"),18,Color("#182820"),230,true)
-	t.panel(Rect2(280,404,230,48),Color("#2c4a41"),8)
+	PREMIUM.surface(t,Rect2(280,404,230,48),Color("#293c40"),10)
 	t.label(Vector2(280,436),t.T("create_room"),18,t.INK,230,true)
-	t.panel(Rect2(530,404,230,48),Color("#2c4a41"),8)
+	PREMIUM.surface(t,Rect2(530,404,230,48),Color("#293c40"),10)
 	t.label(Vector2(530,436),t.T("back"),18,t.INK,230,true)
 	t.label(Vector2(280,486),message,16,t.GOLD,480)
 	t.draw_set_transform(Vector2.ZERO)

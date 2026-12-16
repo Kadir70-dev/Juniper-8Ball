@@ -1,6 +1,7 @@
 extends RefCounted
 # Match-screen chrome, drawn in code from original shapes: player cards, coin chip, power rail, spin ball, cue, felt shading.
 # Pure presentation: it reads the table's state and never changes it. Layout constants are shared with Table.gd's hit tests.
+const PREMIUM = preload("res://premium.gd")
 const RAIL_X = 987.0
 const RAIL_TOP = 146.0
 const RAIL_BOTTOM = 562.0
@@ -45,8 +46,7 @@ static func draw_cards(g:Node):
 		if g.practice and i==1: continue
 		var x=100.0 if i==0 else 595.0
 		var active=(g.turn==i and g.winner<0)
-		if active: g.panel(Rect2(x-1.5,CARD_Y-1.5,CARD_W+3,CARD_H+3),g.GOLD,15)
-		g.panel(Rect2(x,CARD_Y,CARD_W,CARD_H),Color("#162a2a"),14)
+		PREMIUM.surface(g,Rect2(x,CARD_Y,CARD_W,CARD_H),Color("#223437") if active else Color("#19272d"),14,active)
 		var name=g.player(i)
 		var c=Vector2(x+30,CARD_Y+27)
 		g.draw_circle(c,23,Color("#0b1514"),true,-1,true)
@@ -87,7 +87,7 @@ static func draw_cards(g:Node):
 				g.draw_circle(pc,6.5,Color("#0b1514"),true,-1,true)
 				g.draw_circle(pc,5.2,Color(g.COLORS[j+1]) if not on_table else Color("#2b413b"),true,-1,true)
 	# coin chip
-	g.panel(Rect2(455,CARD_Y,130,CARD_H),Color("#162a2a"),14)
+	PREMIUM.surface(g,Rect2(455,CARD_Y,130,CARD_H),Color("#19272d"),14)
 	if g.is_online(): return   # the online overlay writes the room code and whose turn it is in the chip
 	var cc=Vector2(485,CARD_Y+27)
 	g.draw_circle(cc,14,Color("#8d6a2c"),true,-1,true)
@@ -98,7 +98,7 @@ static func draw_cards(g:Node):
 # Vertical power rail on the right of the table: drag up for a harder shot.
 static func draw_rail(g:Node):
 	var x=RAIL_X
-	g.panel(Rect2(x-14,RAIL_TOP-8,28,RAIL_BOTTOM-RAIL_TOP+16),Color("#0b1514"),14)
+	PREMIUM.surface(g,Rect2(x-17,RAIL_TOP-11,34,RAIL_BOTTOM-RAIL_TOP+22),Color("#0b1219"),16)
 	g.panel(Rect2(x-10,RAIL_TOP-4,20,RAIL_BOTTOM-RAIL_TOP+8),Color("#1c3030"),10)
 	var cool=Color("#7fb88a")
 	var hot=Color("#d9634e")
@@ -116,16 +116,15 @@ static func draw_rail(g:Node):
 		g.draw_line(Vector2(x-9,ty),Vector2(x+9,ty),Color(0,0,0,.35),1.5)
 	var hy=RAIL_BOTTOM-(RAIL_BOTTOM-RAIL_TOP)*g.power
 	g.draw_circle(Vector2(x,hy),13,Color("#0b1514"),true,-1,true)
-	g.draw_circle(Vector2(x,hy),11,g.INK,true,-1,true)
-	g.draw_circle(Vector2(x,hy),5,g.GOLD,true,-1,true)
+	g.draw_circle(Vector2(x,hy),11,PREMIUM.GOLD,true,-1,true)
+	g.draw_circle(Vector2(x,hy),5,Color("#21342f"),true,-1,true)
 	g.label(Vector2(x-26,RAIL_TOP-18),"%d%%" % roundi(g.power*100.0),14,g.GOLD,52,true)
 
 # Round cue-ball face: tap or drag where the cue should strike.
 static func draw_spin(g:Node):
 	var c=SPIN_C
 	g.draw_circle(c,SPIN_R+5,Color("#0b1514"),true,-1,true)
-	g.draw_circle(c,SPIN_R+2,Color("#efe9d8"),true,-1,true)
-	g.draw_circle(c+Vector2(-6,-7),SPIN_R*0.55,Color(1,1,1,.45),true,-1,true)   # soft highlight
+	PREMIUM.ball(g,0,c,SPIN_R+2)
 	g.draw_line(c+Vector2(-SPIN_R,0),c+Vector2(SPIN_R,0),Color(0,0,0,.18),1.2)
 	g.draw_line(c+Vector2(0,-SPIN_R),c+Vector2(0,SPIN_R),Color(0,0,0,.18),1.2)
 	var dot=c+Vector2(g.spin,-g.vert)*SPIN_R
@@ -147,6 +146,8 @@ static func draw_cue(g:Node,base:Vector2,dir:Vector2,gap:float):
 	g.draw_line(butt_end+dir*12,butt_end+dir*16,g.GOLD,9.0,true)
 	g.draw_line(tip,tip-dir*5,Color("#f2ecdc"),3.6,true)    # ferrule
 	g.draw_line(tip+dir*1.5,tip,g.profile.cue_tip(),3.6,true) # tip
+	g.draw_line(tip+n*.9,shaft_end+n*1.7,Color(1,1,1,.38),1,true)
+	g.draw_line(shaft_end+n*1.7,butt_end+n*2.5,Color(1,1,1,.22),1,true)
 
 # Soft darkening toward the cushions so the cloth has depth (texture built once).
 static func felt_shade() -> Texture2D:

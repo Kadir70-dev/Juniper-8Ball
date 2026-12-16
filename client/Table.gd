@@ -13,6 +13,7 @@ const BRACKET = preload("res://bracket.gd")
 const ACCOUNT = preload("res://account.gd")
 const MONETIZE = preload("res://monetize.gd")
 const HUD = preload("res://hud.gd")
+const PREMIUM = preload("res://premium.gd")
 const CLOCK = 30.0   # seconds to take a shot in a venue match
 const SETTINGS = "user://settings.cfg"
 const REPLAY_EXPECTED = "9385aa2e0f1c1817"  # digest for simulation version REPLAY_VERSION; update with every replay-affecting change
@@ -100,7 +101,7 @@ static func make_font() -> Font:
 	base.fallbacks=chain
 	return base
 
-# Debug builds only: tap the title to run the fixed three-shot replay in the packaged native library.
+# Debug builds only: tap Replay in the top bar to run the fixed three-shot native replay.
 func run_replay() -> Array:
 	var version=int(engine.call(8))
 	var digest="%08x%08x"%[int(engine.call(9,0)),int(engine.call(9,1))]
@@ -160,6 +161,8 @@ func set_lang(code:String):
 	queue_redraw()
 
 func _ready():
+	get_viewport().size_changed.connect(update_layout)
+	update_layout()
 	engine = Engine.get_meta("pool_native")
 	font=make_font()
 	var cfg=ConfigFile.new()
@@ -189,6 +192,11 @@ func _ready():
 	if not ONLINE.load_saved().is_empty(): online.open()   # a saved seat: take it back
 	elif DisplayServer.get_name()!="headless" and not OS.get_cmdline_user_args().has("--table") and ONLINE_UI.arg("drive")=="": screen="home"
 	if OS.is_debug_build() and ONLINE_UI.arg("drive")!="": add_child(DRIVER.new(self))
+
+# Keep native table coordinates stable while using the full aspect-ratio canvas.
+func update_layout():
+	position=PREMIUM.centered_offset(get_viewport_rect().size)
+	queue_redraw()
 
 func read(field:int,i:int=0) -> float:
 	return engine.call(3,field,i)
@@ -704,7 +712,7 @@ func auto_shot():
 func _unhandled_input(event):
 	if screen!="table":
 		if event is InputEventKey and event.pressed and event.keycode==KEY_ESCAPE and screen!="home": screen="home"
-		if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT and event.pressed: click(event.position)
+		if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT and event.pressed: click(to_local(event.position))
 		queue_redraw()
 		return
 	if event is InputEventKey and event.pressed and not event.echo:
@@ -720,9 +728,9 @@ func _unhandled_input(event):
 				KEY_DOWN: power=maxf(.03,power-.03)
 		queue_redraw()
 	if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT:
-		if event.pressed: click(event.position)
+		if event.pressed: click(to_local(event.position))
 		else: dragging=""
-	if event is InputEventMouseMotion and dragging!="": adjust(event.position)
+	if event is InputEventMouseMotion and dragging!="": adjust(to_local(event.position))
 # Godot emulates mouse events from the primary touch by default.
 func adjust(p:Vector2):
 	match dragging:
@@ -752,7 +760,7 @@ func click(p:Vector2):
 	if fx!=null and not running: fx.ring(p,Color(1,1,1,.4),3,24,0.28,2.0)
 	if not replay_lines.is_empty():
 		replay_lines=[]
-	elif OS.is_debug_build() and p.y<56 and p.x<395 and not running:
+	elif OS.is_debug_build() and p.y<56 and p.x>=270 and p.x<395 and not running:
 		replay_lines=run_replay()
 	elif is_online() and online.click(p):
 		pass
@@ -852,27 +860,16 @@ func panel(rect:Rect2,color:Color,r:int=12):
 	draw_style_box(box,rect)
 
 func draw_ball(i:int,p:Vector2):
-	var white=Color("#f2e8ce")
-	var col=Color(COLORS[0 if i==0 else (i if i<=8 else i-8)])
-	draw_circle(p+Vector2(2,3),10.3,Color(0,0,0,.3),true,-1,true)
-	draw_circle(p,10,white if i>8 else col,true,-1,true)
-	if i>8:
-		for y in range(-4,5):
-			var half=sqrt(95-y*y)
-			draw_line(p+Vector2(-half,y),p+Vector2(half,y),col,1.3,true)
-	if i:
-		draw_circle(p,5.55,white,true,-1,true)
-		var s=str(i)
-		draw_string(font,p+Vector2(-font.get_string_size(s,HORIZONTAL_ALIGNMENT_LEFT,-1,8).x/2,3),s,HORIZONTAL_ALIGNMENT_LEFT,-1,8,Color("#121e19"))
-	draw_circle(p+Vector2(-3.7,-4.4),2.1,Color(1,1,1,.52),true,-1,true)
+	PREMIUM.ball(self,i,p)
 
 func _draw():
 	if screen!="table":
 		menu.draw()
 		return
-	draw_rect(Rect2(0,0,1040,690),Color("#101e1e"))
+	PREMIUM.background(self)
 	if fx!=null: draw_set_transform(fx.shake_offset())
 	label(Vector2(58,38),"‹  "+T("menu"),20,GOLD,200)
+	if OS.is_debug_build(): label(Vector2(275,37),"Replay",14,MUTE,112,true)
 	label(Vector2(400,37),T("lang"),15,GOLD,80)
 	label(Vector2(490,37),mode_text(),15,INK if shots==0 else MUTE,196)
 	label(Vector2(697,37),T("chat") if is_online() and profile.d["chat"] else T("new_rack"),15,INK,105)
@@ -880,10 +877,7 @@ func _draw():
 	label(Vector2(910,37),T("rules"),15,INK,75)
 	draw_line(Vector2(55,56),Vector2(985,56),Color("#42554d"))
 	HUD.draw_cards(self)
-	panel(Rect2(85,121,870,465),Color("#091412"),27)
-	panel(Rect2(88,118,864,464),Color("#825738"),25)
-	panel(Rect2(93,123,854,454),Color("#513527"),21)
-	panel(Rect2(102,132,836,436),Color("#246351"),15)
+	PREMIUM.table_frame(self)
 	draw_rect(Rect2(ORIGIN,Vector2(800,400)),profile.cloth_color())
 	if felt_tex==null: felt_tex=HUD.felt_shade()
 	draw_texture_rect(felt_tex,Rect2(ORIGIN,Vector2(800,400)),false)
@@ -895,7 +889,8 @@ func _draw():
 		draw_circle(p,20.5,Color(0,0,0,.28),true,-1,true)
 		draw_arc(p,23,0,TAU,40,Color("#c9a45c"),1.8,true)   # brass ring
 		draw_circle(p,18,Color("#a27b4e"),true,-1,true)
-		draw_circle(p,15.7,Color("#101917"),true,-1,true)
+		draw_circle(p,15.7,Color("#080c10"),true,-1,true)
+		draw_arc(p,15.1,PI*.12,PI*.88,22,Color("#40504a"),1.5,true)
 		if called==h: draw_arc(p,21,0,TAU,48,GOLD,3,true)
 	for j in [1,2,3,5,6,7]:
 		for y in [137,562]:
@@ -934,10 +929,11 @@ func _draw():
 	HUD.draw_spin(self)
 	label(Vector2(300,642),T("power")+"  "+str(roundi(power*100.0))+"%",18,INK,200)
 	for k in 2:
-		panel(Rect2(676+k*48,612,44,48),Color("#2c4a41"),7)
+		PREMIUM.surface(self,Rect2(676+k*48,612,44,48),Color("#263a3d"),9)
 		label(Vector2(676+k*48,643),"‹" if k==0 else "›",26,INK,44,true)
-	panel(Rect2(770,612,171,48),GOLD,7)
-	label(Vector2(770,643),T("shoot"),19,Color("#182820"),171,true)
+	var can_shoot=not running and not locked() and winner<0 and not hand
+	PREMIUM.surface(self,Rect2(770,612,171,48),GOLD if can_shoot else Color("#29383a"),9,can_shoot)
+	label(Vector2(770,643),T("shoot"),19,Color("#182820") if can_shoot else MUTE,171,true)
 	if not replay_lines.is_empty():
 		panel(Rect2(0,0,1040,690),Color(0,0,0,.7),0)
 		panel(Rect2(120,140,800,400),Color("#1d3530"))
@@ -945,7 +941,7 @@ func _draw():
 		label(Vector2(150,510),"Tap to close",15,MUTE,740)
 	elif help or winner>=0 or rack_confirm:
 		panel(Rect2(0,0,1040,690),Color(0,0,0,.56),0)
-		panel(Rect2(290,209,460,290 if winner>=0 else 230),Color("#1d3530"))
+		PREMIUM.surface(self,Rect2(290,209,460,290 if winner>=0 else 230),Color("#19272d"),18,true,true)
 		if help:
 			label(Vector2(318,253),T("help_title"),25,GOLD,404)
 			for j in 6: label(Vector2(318,284+j*24),T("h%d"%(j+1)),14,INK,404)
@@ -957,7 +953,7 @@ func _draw():
 		else:
 			label(Vector2(290,265),T("done"),16,GOLD,460,true)
 			label(Vector2(290,314),T("wins")%player(winner),32,INK,460,true)
-			panel(Rect2(400,335,240,59),GOLD,8)
+			PREMIUM.surface(self,Rect2(400,335,240,59),GOLD,12,true)
 			var again=T("rematch")
 			if tour_round>=0: again=T("tour_next") if (winner==0 and not tour_done) else T("menu")
 			label(Vector2(400,373),again,22,Color("#182820"),240,true)
