@@ -96,6 +96,9 @@ jobs:
           unzip -l build/juniper-qa.apk | grep 'lib/x86_64/libpool.so'
       - name: Boot virtual Android and exercise touch
         run: |
+          export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+          command -v adb
+          adb start-server
           mkdir -p qa/android
           if [[ ! -e /dev/kvm ]]; then echo "KVM unavailable; emulator cannot be verified" | tee qa/android/blocker.txt; exit 1; fi
           sudo chmod a+rw /dev/kvm
@@ -104,7 +107,7 @@ jobs:
           emu=$!
           trap 'kill $emu 2>/dev/null || true' EXIT
           for j in $(seq 1 120); do
-            if [[ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" == 1 ]]; then break; fi
+            if [[ "$(timeout 5 adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" == 1 ]]; then break; fi
             sleep 2
           done
           test "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1

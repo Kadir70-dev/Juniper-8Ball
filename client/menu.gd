@@ -453,42 +453,47 @@ func draw_profile():
 	button(Rect2(822,560,160,44),T("leaderboard"),open_leaders,false,true,17)
 	game.label(Vector2(58,610),T("virtual"),14,MUTE,900)
 
+func shop_card_rect(i:int) -> Rect2:
+	# Both catalogs fit two rows. Keep the footer and debug reward out of all card bounds.
+	return Rect2(58+(i%4)*234,226+(i/4)*174,222,158)
+
 func draw_shop():
 	header(T("shop"),true)
-	wallet(520,70)
+	wallet(504,78)
 	var pr=game.profile
 	button(Rect2(58,160,200,44),T("cues"),func(): tab="cue",tab=="cue",true,18)
 	button(Rect2(268,160,200,44),T("cloths"),func(): tab="cloth",tab=="cloth",true,18)
 	var col=pr.collection()
 	game.label(Vector2(490,190),T("collection")%[col.x,col.y],16,GOLD,200)
-	if game.monetize!=null and game.monetize.enabled and game.monetize.available():
-		button(Rect2(58,560,300,40),T("test_ad")%game.monetize.PLACEMENTS["shop_bonus"],func():
-			var c=game.monetize.rewarded("shop_bonus",pr,today())
-			if c>0: say(T("coins_gain")%c),false,true,15)
 	var list=pr.CUES if tab=="cue" else pr.CLOTHS
 	var owned=pr.d["owned_cues"] if tab=="cue" else pr.d["owned_cloths"]
 	for i in list.size():
 		var it=list[i]
-		var r=Rect2(58+(i%3)*312,226+(i/3)*160,300,146)
-		PREMIUM.surface(game,r,CARD,14)
-		if tab=="cue":
-			game.panel(Rect2(r.position+Vector2(15,9),Vector2(270,43)),Color("#0e1b1c"),9)
-			PREMIUM.cue_preview(game,r.position+Vector2(26,36),r.position+Vector2(274,24),Color(it["color"]),Color(it["tip"]),8)
-		else:
-			PREMIUM.mini_table(game,Rect2(r.position.x+24,r.position.y+10,252,40),Color(it["color"]))
-		game.label(Vector2(r.position.x+20,r.position.y+72),T(("cue_" if tab=="cue" else "cloth_")+it["id"]),20,GOLD,236)
+		var r=shop_card_rect(i)
 		var have=owned.has(it["id"])
 		var cur=pr.d[tab]==it["id"]
+		PREMIUM.surface(game,r,CARD,14,cur)
+		if tab=="cue":
+			game.panel(Rect2(r.position+Vector2(12,12),Vector2(198,52)),Color("#0e1b1c"),9)
+			PREMIUM.cue_preview(game,r.position+Vector2(23,48),r.position+Vector2(199,28),Color(it["color"]),Color(it["tip"]),8)
+		else:
+			PREMIUM.mini_table(game,Rect2(r.position.x+21,r.position.y+12,180,52),Color(it["color"]))
+		game.label(r.position+Vector2(15,91),T(("cue_" if tab=="cue" else "cloth_")+it["id"]),20,GOLD,192)
 		var id=it["id"]
 		var kind=tab
+		var action_rect=Rect2(r.position+Vector2(12,105),Vector2(198,41))
 		if have:
-			button(Rect2(r.position.x+20,r.position.y+90,260,40),T("in_use") if cur else T("equip"),func(): pr.equip(kind,id),not cur,not cur,16)
+			button(action_rect,T("in_use") if cur else T("equip"),func(): pr.equip(kind,id),not cur,not cur,16)
 		else:
 			var locked=pr.level()<it["level"]
 			var can=not locked and pr.d["coins"]>=it["price"]
 			var txt=T("lock_level")%it["level"] if locked else (T("buy")+"  "+str(it["price"]))
-			button(Rect2(r.position.x+20,r.position.y+90,260,40),txt,func(): pr.buy(kind,id),true,can,16)
-	game.label(Vector2(58,610),T("virtual"),14,MUTE,900)
+			button(action_rect,txt,func(): pr.buy(kind,id),true,can,16)
+	if game.monetize!=null and game.monetize.enabled and game.monetize.available():
+		button(Rect2(58,578,300,44),T("test_ad")%game.monetize.PLACEMENTS["shop_bonus"],func():
+			var c=game.monetize.rewarded("shop_bonus",pr,today())
+			if c>0: say(T("coins_gain")%c),false,true,15)
+	game.label(Vector2(58,655),T("virtual"),14,MUTE,900)
 
 # Result panel extras: what the match paid.
 func draw_reward():

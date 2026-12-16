@@ -89,7 +89,6 @@ var bracket = null    # BRACKET of the running tournament (null outside one)
 var coach = -1   # first-match coach mark step (menu.gd), -1 = not showing
 var transition_left=0.0
 var last_visual_screen=""
-var felt_tex: Texture2D = null   # radial shading over the cloth (hud.gd)
 var best_visit = 0
 
 static func make_font() -> Font:
@@ -199,6 +198,9 @@ func _ready():
 		add_child(probe.new(self))
 
 # Keep native table coordinates stable while using the full aspect-ratio canvas.
+func _exit_tree():
+	if menu!=null: menu.hits.clear()
+
 func update_layout():
 	position=PREMIUM.centered_offset(get_viewport_rect().size)
 	queue_redraw()
@@ -867,10 +869,7 @@ func label(at:Vector2,s:String,size:int=16,c:Color=INK,w:float=0.0,center:bool=f
 	draw_string(font,at,s,align,w,fit_size(s,size,w),c,3,TextServer.DIRECTION_RTL if rtl() else TextServer.DIRECTION_LTR)
 
 func panel(rect:Rect2,color:Color,r:int=12):
-	var box=StyleBoxFlat.new()
-	box.bg_color=color
-	box.set_corner_radius_all(r)
-	draw_style_box(box,rect)
+	PREMIUM.plain_panel(self,rect,color,r)
 
 func draw_ball(i:int,p:Vector2):
 	PREMIUM.ball(self,i,p)
@@ -885,7 +884,7 @@ func _draw():
 		menu.draw()
 		draw_transition()
 		return
-	PREMIUM.background(self)
+	PREMIUM.arena_background(self)
 	if fx!=null: draw_set_transform(fx.shake_offset())
 	label(Vector2(58,38),"‹  "+T("menu"),20,GOLD,200)
 	if OS.is_debug_build(): label(Vector2(275,37),"Replay",14,MUTE,112,true)
@@ -897,10 +896,7 @@ func _draw():
 	draw_line(Vector2(55,56),Vector2(985,56),Color("#42554d"))
 	HUD.draw_cards(self)
 	PREMIUM.table_frame(self)
-	draw_rect(Rect2(ORIGIN,Vector2(800,400)),profile.cloth_color())
-	draw_texture_rect(PREMIUM.felt_texture(),Rect2(ORIGIN,Vector2(800,400)),false)
-	if felt_tex==null: felt_tex=HUD.felt_shade()
-	draw_texture_rect(felt_tex,Rect2(ORIGIN,Vector2(800,400)),false)
+	draw_texture_rect(PREMIUM.felt_texture(profile.cloth_color()),Rect2(ORIGIN,Vector2(800,400)),false)
 	draw_rect(Rect2(ORIGIN,Vector2(800,400)),Color(0,0,0,.30),false,2.0)   # cushion nose shadow
 	draw_rect(Rect2(ORIGIN+Vector2(-1,-1),Vector2(802,402)),Color(1,1,1,.07),false,1.0)
 	draw_line(ORIGIN+Vector2(200,0),ORIGIN+Vector2(200,400),Color(1,1,1,.08),1)

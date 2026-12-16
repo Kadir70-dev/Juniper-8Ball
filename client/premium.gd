@@ -10,7 +10,10 @@ static var backdrop: Texture2D
 static var ball_cache: Dictionary = {}
 static var style_cache: Dictionary = {}
 static var lounge: Texture2D
-static var felt: Texture2D
+static var cloth_cache: Dictionary = {}
+static var club_scrim: Texture2D
+static var panel_cache: Dictionary = {}
+static var shadow: Texture2D
 static var timber: Texture2D
 const LOUNGE_PATH = "res://art/club_lounge.webp.bin"
 
@@ -28,32 +31,68 @@ static func cover(g, tex: Texture2D, r: Rect2, modulate: Color=Color.WHITE):
 	var crop=r.size/scale
 	g.draw_texture_rect_region(tex,r,Rect2((ts-crop)*.5,crop),modulate)
 
+# One full-viewport image plus one cached opacity texture. No per-frame gradient strips.
 static func club_background(g):
-	background(g)
-	var r=Rect2(0,0,1040,690)
-	cover(g,lounge_texture(),r)
-	# Keep left-hand navigation and bottom cards readable without obscuring the table.
-	for j in 24:
-		var t=float(j)/23.0
-		g.draw_rect(Rect2(j*24,0,25,690),Color(0.024,0.043,0.045,.73*pow(1.0-t,1.8)))
-	for j in 28:
-		var t=float(j)/27.0
-		g.draw_rect(Rect2(0,345+j*12.5,1040,13),Color(.025,.047,.05,.11+.87*pow(t,.7)))
-	g.draw_rect(Rect2(0,0,1040,96),Color(.02,.035,.038,.48))
-
-static func felt_texture() -> Texture2D:
-	if felt==null:
-		var im=Image.create(256,128,false,Image.FORMAT_RGBA8)
-		for y in 128:
+	var r=Rect2(-g.position,g.get_viewport_rect().size)
+	var room=lounge_texture()
+	if room==null:
+		background(g)
+		return
+	cover(g,room,r)
+	if club_scrim==null:
+		var im=Image.create(256,170,false,Image.FORMAT_RGBA8)
+		for y in 170:
 			for x in 256:
-				var uv=Vector2(x/255.0,y/127.0)
-				var edge=pow(minf(1.0,uv.distance_to(Vector2(.5,.5))*1.45),2)
-				var n=float((x*379+y*173+x*y*29)%37)/36.0-.5
-				var thread=sin(x*2.7)*sin(y*2.2)*.045
-				var light=.94-edge*.24+n*.21+thread
-				im.set_pixel(x,y,Color(light,light,light,.40))
-		felt=ImageTexture.create_from_image(im)
-	return felt
+				var u=x/255.0
+				var v=y/169.0
+				var left=.80*pow(1.0-u,1.6)
+				var bottom=.93*pow(clampf((v-.40)/.60,0.0,1.0),1.25)
+				var top=.42*pow(maxf(0.0,1.0-v*7.0),1.5)
+				im.set_pixel(x,y,Color(.018,.034,.038,1.0-(1.0-left)*(1.0-bottom)*(1.0-top)))
+		club_scrim=ImageTexture.create_from_image(im)
+	g.draw_texture_rect(club_scrim,r,false)
+
+# Keep the selected cloth's actual hue. Baked weave, light falloff and nap in one
+# opaque texture instead of stacking grey translucent passes over a solid fill.
+static func felt_texture(cloth:Color=Color("#237963")) -> Texture2D:
+	var key=cloth.to_html(false)
+	if cloth_cache.has(key): return cloth_cache[key]
+	var im=Image.create(512,256,false,Image.FORMAT_RGB8)
+	for y in 256:
+		for x in 512:
+			var u=x/511.0
+			var v=y/255.0
+			var dist=Vector2((u-.47)*1.2,(v-.42)*1.45).length()
+			var edge=pow(clampf(dist,0.0,1.0),2.0)
+			var n=float((x*379+y*173+x*y*29)%41)/40.0-.5
+			var weave=sin(x*2.7)*sin(y*2.2)*.028
+			var shade=1.11-edge*.48+n*.12+weave
+			var c=cloth*shade
+			im.set_pixel(x,y,Color(c.r,c.g,c.b,1.0))
+	var tex=ImageTexture.create_from_image(im)
+	if cloth_cache.size()>=12: cloth_cache.clear()
+	cloth_cache[key]=tex
+	return tex
+
+static func arena_background(g):
+	var room=lounge_texture()
+	if room==null:
+		background(g)
+		return
+	var r=Rect2(-g.position,g.get_viewport_rect().size)
+	# Opaque darkened room in one draw; no fullscreen alpha overdraw.
+	cover(g,room,r,Color(.18,.21,.23,1.0))
+
+static func plain_panel(g,r:Rect2,col:Color,radius:int):
+	var key="%s:%d"%[col.to_html(),radius]
+	var style:StyleBoxFlat=panel_cache.get(key)
+	if style==null:
+		style=StyleBoxFlat.new()
+		style.bg_color=col
+		style.set_corner_radius_all(radius)
+		if panel_cache.size()>=128: panel_cache.clear()
+		panel_cache[key]=style
+	g.draw_style_box(style,r)
 
 static func wood_texture() -> Texture2D:
 	if timber==null:
@@ -115,8 +154,7 @@ static func result_trim(g):
 static func mini_table(g, r:Rect2, cloth:Color):
 	surface(g,r,Color("#513727"),7,false,false)
 	var inner=r.grow(-5)
-	g.draw_rect(inner,cloth)
-	g.draw_texture_rect(felt_texture(),inner,false)
+	g.draw_texture_rect(felt_texture(cloth),inner,false)
 	for x in [inner.position.x,inner.get_center().x,inner.end.x]:
 		for y in [inner.position.y,inner.end.y]:
 			g.draw_circle(Vector2(x,y),3,Color("#080b0d"),true,-1,true)
@@ -178,11 +216,11 @@ static func ball_texture(i: int) -> Texture2D:
 			var lam=maxf(0.0,n.dot(light))
 			var base=hue if i<=8 or absf(p.y)<.42 else ivory
 			if i>0 and d<.48: base=ivory
-			var c=base*(.34+.66*lam)
+			var c=base*(.40+.60*lam)
 			var secondary=Vector3(.66,.15,.68).normalized()
 			var bounce=pow(maxf(n.dot(secondary),0.0),8.0)*.17
 			c=c.lerp(Color("#d4e9da"),bounce)
-			var spec=pow(maxf(0.0,n.dot(light)),45.0)*.84
+			var spec=pow(maxf(0.0,n.dot(light)),65.0)*.89
 			var softbox=pow(maxf(0.0,n.dot(light)),11.0)*.12
 			c=c.lerp(Color("#fff8e8"),minf(1.0,spec+softbox))
 			c.a=clampf((1.0-d)*40.0,0.0,1.0)
@@ -192,8 +230,15 @@ static func ball_texture(i: int) -> Texture2D:
 	return tex
 
 static func ball(g, i: int, p: Vector2, radius: float=10.0):
-	g.draw_circle(p+Vector2(radius*.22,radius*.30),radius*1.18,Color(0,0,0,.16),true,-1,true)
-	g.draw_circle(p+Vector2(radius*.16,radius*.23),radius*1.04,Color(0,0,0,.38),true,-1,true)
+	if shadow==null:
+		var im=Image.create(48,48,false,Image.FORMAT_RGBA8)
+		for y in 48:
+			for x in 48:
+				var d=Vector2((x+.5)/24.0-1.0,(y+.5)/24.0-1.0).length()
+				im.set_pixel(x,y,Color(0,0,0,.58*pow(maxf(0.0,1.0-d*d),2.0)))
+		shadow=ImageTexture.create_from_image(im)
+	var sr=radius*1.48
+	g.draw_texture_rect(shadow,Rect2(p+Vector2(radius*.24,radius*.38)-Vector2.ONE*sr,Vector2.ONE*sr*2),false)
 	g.draw_texture_rect(ball_texture(i),Rect2(p-Vector2.ONE*radius,Vector2.ONE*radius*2),false)
 	if i:
 		var size=maxi(4,roundi(radius*.76))

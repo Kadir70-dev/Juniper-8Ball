@@ -112,4 +112,6 @@ func run():
 		f.close()
 	else: expect(false,"Cannot save frame-times.json")
 	print("Render QA failures: ",failures)
+	game.free()
+	await process_frame
 	quit(1 if failures else 0)

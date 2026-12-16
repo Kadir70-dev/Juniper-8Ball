@@ -62,6 +62,18 @@ func run():
 		await process_frame
 		await process_frame
 		check(game.menu.hits.size()>0,screen+" is interactive")
+	# Every cosmetic card bounds excludes both the debug reward row and footer.
+	var shop_bounds=Rect2(58,226,924,332)
+	for i in range(8):
+		var r=game.menu.shop_card_rect(i)
+		check(shop_bounds.encloses(r),"shop card %d fits"%i)
+		for j in range(i+1,8):
+			check(not r.intersects(game.menu.shop_card_rect(j)),"shop cards do not overlap")
+	var green=Color("#237963")
+	var cloth=PREMIUM.felt_texture(green)
+	var middle=cloth.get_image().get_pixel(256,128)
+	check(middle.g>middle.r*2.0 and middle.g>middle.b,"felt preserves emerald hue")
+	check(cloth==PREMIUM.felt_texture(green),"felt texture cached")
 	var prior_reduced=game.profile.d["reduced"]
 	game.profile.d["reduced"]=true
 	game.apply_settings()
