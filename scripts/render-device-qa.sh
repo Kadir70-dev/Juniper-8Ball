@@ -112,6 +112,12 @@ for tag in table9 break9; do
   adb exec-out run-as "$pkg" cat "files/qa_$tag.png" > "$out/app_$tag.png" 2>/dev/null || rm -f "$out/app_$tag.png"
 done
 grep -c 'Program linking failed' "$out/logcat.txt" "$out/logcat-9ball.txt" || true
+# A failed canvas shader draws nothing, so it must fail the run even if a stale frame has content.
+if grep -h 'CanvasShaderGLES3: Program linking failed' "$out/logcat.txt" "$out/logcat-9ball.txt" >/dev/null; then
+  grep -h -A1 'Program linking failed' "$out/logcat.txt" | head -4 >&2
+  echo "Canvas shader failed to link (uniform limit)" >&2
+  exit 1
+fi
 # A uniform frame compresses to a few KB; a rendered table is far larger.
 for f in app_table app_break app_table9; do
   size=$(stat -c %s "$out/$f.png")
