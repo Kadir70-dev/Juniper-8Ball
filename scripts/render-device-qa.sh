@@ -13,6 +13,7 @@ cleanup() {
 }
 trap cleanup EXIT
 adb shell wm size 1080x2340
+adb shell settings put secure immersive_mode_confirmations confirmed
 adb shell input keyevent 82
 adb install -r "$apk"
 adb shell monkey -p "$pkg" 1 >/dev/null
