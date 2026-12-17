@@ -63,7 +63,7 @@ wait_log 'DEVICE_QA SHOT_ACCEPTED'
 adb exec-out screencap -p > "$out/break.png"
 sleep 6
 adb exec-out run-as "$pkg" cat files/device_qa.json > "$out/frame-times.json"
-for tag in home venues table break; do
+for tag in home venues table break table9 break9; do
   adb exec-out run-as "$pkg" cat "files/qa_$tag.png" > "$out/app_$tag.png" 2>/dev/null || rm -f "$out/app_$tag.png"
 done
 adb logcat -d > "$out/logcat.txt"
@@ -78,8 +78,32 @@ assert 'home' in p and 'table' in p, p
 for name, metrics in p.items():
     print(name, 'fps=', round(metrics['fps'],2), 'p95_ms=',round(metrics['p95_ms'],2))
 PY
+# Second pass: 9-ball against the computer from the venues screen (touch only).
+adb shell am force-stop "$pkg"
+adb logcat -c
+adb shell monkey -p "$pkg" 1 >/dev/null
+wait_log 'DEVICE_QA READY'
+sleep 4
+tap_at 208 189
+wait_log 'DEVICE_QA PHASE venues'
+sleep 2
+tap_at 633 470
+wait_log 'DEVICE_QA PHASE table GAME 9'
+sleep 4
+tap_at 850 635
+wait_log 'DEVICE_QA SHOT_ACCEPTED 1 GAME 9'
+sleep 5
+adb exec-out run-as "$pkg" cat files/device_qa.json > "$out/frame-times-9ball.json"
+adb exec-out screencap -p > "$out/screen_9ball.png"
+adb logcat -d > "$out/logcat-9ball.txt"
+for tag in table9 break9; do
+  adb exec-out run-as "$pkg" cat "files/qa_$tag.png" > "$out/app_$tag.png" 2>/dev/null || rm -f "$out/app_$tag.png"
+done
+grep -c 'Program linking failed' "$out/logcat.txt" "$out/logcat-9ball.txt" || true
 # A uniform frame compresses to a few KB; a rendered table is far larger.
-size=$(stat -c %s "$out/app_table.png")
-[ "$size" -gt 30000 ] || { echo "rendered table frame looks blank ($size bytes)" >&2; exit 1; }
-echo "rendered table frame has content ($size bytes)"
+for f in app_table app_break app_table9; do
+  size=$(stat -c %s "$out/$f.png")
+  [ "$size" -gt 30000 ] || { echo "$f looks blank ($size bytes)" >&2; exit 1; }
+  echo "$f has content ($size bytes)"
+done
 echo "Android emulator touch / launch / shot smoke test PASSED"

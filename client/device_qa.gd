@@ -30,10 +30,10 @@ func _process(_delta):
 		if not phase.is_empty(): report()
 		phase=next_phase
 		shot_due=Time.get_ticks_msec()+2500.0
-		shot_name=phase
+		shot_name=phase if game.game_type==8 else phase+"9"
 		samples.clear()
 		elapsed=0.0
-		print("DEVICE_QA PHASE ",phase)
+		print("DEVICE_QA PHASE ",phase," GAME ",game.game_type)
 	if ms>0 and ms<1000:
 		samples.append(ms)
 		elapsed+=ms
@@ -46,7 +46,7 @@ func _process(_delta):
 		capture(shot_name)
 	if game.shots>0 and not began:
 		began=true
-		print("DEVICE_QA SHOT_ACCEPTED ",game.shots)
+		print("DEVICE_QA SHOT_ACCEPTED ",game.shots," GAME ",game.game_type)
 func report():
 	if samples.size()<10: return
 	samples.sort()

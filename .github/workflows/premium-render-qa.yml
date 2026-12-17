@@ -47,8 +47,16 @@ jobs:
           name: premium-render-evidence
           path: qa/
   android:
+    name: android (${{ matrix.name }})
     runs-on: ubuntu-24.04
     timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {name: swiftshader-compat, gpu: swiftshader_indirect, renderer: gl_compatibility}
+          - {name: guest-compat, gpu: guest, renderer: gl_compatibility}
+          - {name: swiftshader-vulkan-mobile, gpu: swiftshader_indirect, renderer: mobile}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -77,6 +85,8 @@ jobs:
         run: |
           export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/$ANDROID_NDK"
           bash scripts/build-android.sh
+          sed -i 's|^renderer/rendering_method="gl_compatibility"|renderer/rendering_method="${{ matrix.renderer }}"|; s|^renderer/rendering_method.mobile="gl_compatibility"|renderer/rendering_method.mobile="${{ matrix.renderer }}"|' client/project.godot
+          grep -n 'rendering_method' client/project.godot
           ks="$HOME/.local/share/godot/keystores/debug.keystore"
           mkdir -p "$(dirname "$ks")" "$HOME/.config/godot" build
           keytool -genkeypair -keystore "$ks" -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
@@ -110,12 +120,12 @@ jobs:
           force-avd-creation: true
           disable-animations: true
           emulator-boot-timeout: 600
-          emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096
+          emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot -gpu ${{ matrix.gpu }} -feature Vulkan -memory 4096
           script: bash scripts/render-device-qa.sh build/juniper-qa.apk qa/android
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: premium-android-evidence
+          name: premium-android-evidence-${{ matrix.name }}
           path: |
             qa/android/
             build/juniper-qa.apk
