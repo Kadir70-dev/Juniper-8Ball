@@ -6,6 +6,13 @@ out=${2:?output directory required}
 pkg=com.kadir70dev.juniper8ball
 mkdir -p "$out"
 adb wait-for-device
+cleanup() {
+  adb shell am force-stop "$pkg" >/dev/null 2>&1 || true
+  adb shell run-as "$pkg" rm -f files/device_qa.flag >/dev/null 2>&1 || true
+  adb shell wm size reset >/dev/null 2>&1 || true
+}
+trap cleanup EXIT
+adb shell wm size 1080x2340
 adb shell input keyevent 82
 adb install -r "$apk"
 adb shell monkey -p "$pkg" 1 >/dev/null

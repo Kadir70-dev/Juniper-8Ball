@@ -58,7 +58,7 @@ jobs:
       - name: Install SDK and emulator image
         run: |
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.1.0" "ndk;$ANDROID_NDK" "emulator" "platform-tools" "system-images;android-35;google_apis;x86_64" >/dev/null
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.1.0" "ndk;$ANDROID_NDK" "platform-tools" >/dev/null
       - name: Runtime and templates (checksum verified)
         run: |
           base=https://github.com/godotengine/godot/releases/download/$GODOT_VERSION
@@ -94,25 +94,24 @@ jobs:
           "$GODOT_BIN" --headless --path client --export-debug "Android debug" "$PWD/build/juniper-qa.apk"
           "$ANDROID_HOME/build-tools/36.1.0/apksigner" verify build/juniper-qa.apk
           unzip -l build/juniper-qa.apk | grep 'lib/x86_64/libpool.so'
-      - name: Boot virtual Android and exercise touch
+      - name: Enable KVM
         run: |
-          export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
-          command -v adb
-          adb start-server
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
           mkdir -p qa/android
-          if [[ ! -e /dev/kvm ]]; then echo "KVM unavailable; emulator cannot be verified" | tee qa/android/blocker.txt; exit 1; fi
-          sudo chmod a+rw /dev/kvm
-          echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd -n juniperqa -k "system-images;android-35;google_apis;x86_64" --force
-          "$ANDROID_HOME/emulator/emulator" -avd juniperqa -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > qa/android/emulator.log 2>&1 &
-          emu=$!
-          trap 'kill $emu 2>/dev/null || true' EXIT
-          for j in $(seq 1 120); do
-            if [[ "$(timeout 5 adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" == 1 ]]; then break; fi
-            sleep 2
-          done
-          test "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1
-          adb shell wm size 1080x2340
-          bash scripts/render-device-qa.sh build/juniper-qa.apk qa/android
+          test -e /dev/kvm || { echo "KVM unavailable; emulator cannot be verified" | tee qa/android/blocker.txt; exit 1; }
+      - name: Boot virtual Android and exercise touch
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          force-avd-creation: true
+          disable-animations: true
+          emulator-boot-timeout: 600
+          emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 3072
+          script: bash scripts/render-device-qa.sh build/juniper-qa.apk qa/android
       - uses: actions/upload-artifact@v4
         if: always()
         with:
