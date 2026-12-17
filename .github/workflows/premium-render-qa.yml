@@ -110,7 +110,7 @@ jobs:
           force-avd-creation: true
           disable-animations: true
           emulator-boot-timeout: 600
-          emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 3072
+          emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096
           script: bash scripts/render-device-qa.sh build/juniper-qa.apk qa/android
       - uses: actions/upload-artifact@v4
         if: always()

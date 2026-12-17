@@ -12,7 +12,7 @@ cleanup() {
   adb shell wm size reset >/dev/null 2>&1 || true
 }
 trap cleanup EXIT
-adb shell wm size 1080x2340
+adb shell wm size 720x1560
 adb shell settings put secure immersive_mode_confirmations confirmed
 adb shell input keyevent 82
 adb install -r "$apk"
@@ -51,7 +51,10 @@ PY
 )
   adb shell input tap "$px" "$py"
 }
-tap_at 400 380
+tap_at 208 189
+wait_log 'DEVICE_QA PHASE venues'
+sleep 2
+tap_at 283 470
 wait_log 'DEVICE_QA PHASE table'
 sleep 4
 adb exec-out screencap -p > "$out/table.png"
