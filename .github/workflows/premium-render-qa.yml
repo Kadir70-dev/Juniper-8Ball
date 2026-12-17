@@ -55,11 +55,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {name: swiftshader-compat, gpu: swiftshader_indirect, renderer: gl_compatibility}
+          # swiftshader_indirect exposes GL_MAX_FRAGMENT_UNIFORM_VECTORS=261; Godot's canvas shader exceeds it (blank frames). Emulator limit, kept informational.
+          - {name: swiftshader-compat, gpu: swiftshader_indirect, renderer: gl_compatibility, experimental: true}
           - {name: guest-compat, gpu: guest, renderer: gl_compatibility}
           - {name: swangle-compat, gpu: swangle_indirect, renderer: gl_compatibility}
-          - {name: swiftshader-compat-buf4096, gpu: swiftshader_indirect, renderer: gl_compatibility, setting: "rendering/gl_compatibility/item_buffer_size=4096"}
-          - {name: swiftshader-compat-buf1024, gpu: swiftshader_indirect, renderer: gl_compatibility, setting: "rendering/gl_compatibility/item_buffer_size=1024"}
           # Vulkan Mobile fallback evaluation: SwiftShader Vulkan cannot present frames, so this stays informational.
           - {name: swiftshader-vulkan-mobile, gpu: swiftshader_indirect, renderer: mobile, experimental: true}
     steps:
