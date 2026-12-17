@@ -8,6 +8,8 @@ var elapsed=0.0
 var previous=0
 var began=false
 var phases:Dictionary={}
+var shot_due=-1.0
+var shot_name=""
 func _init(g):
 	game=g
 func _ready():
@@ -27,6 +29,8 @@ func _process(_delta):
 	if next_phase!=phase:
 		if not phase.is_empty(): report()
 		phase=next_phase
+		shot_due=Time.get_ticks_msec()+2500.0
+		shot_name=phase
 		samples.clear()
 		elapsed=0.0
 		print("DEVICE_QA PHASE ",phase)
@@ -37,6 +41,9 @@ func _process(_delta):
 		report()
 		samples.clear()
 		elapsed=0.0
+	if shot_due>0 and Time.get_ticks_msec()>=shot_due:
+		shot_due=-1.0
+		capture(shot_name)
 	if game.shots>0 and not began:
 		began=true
 		print("DEVICE_QA SHOT_ACCEPTED ",game.shots)
@@ -52,3 +59,9 @@ func report():
 	if f:
 		f.store_string(JSON.stringify(phases,"  "))
 		f.close()
+# In-app frame grab: independent of the emulator's screencap, which can return a blank GL surface.
+func capture(tag):
+	var img=get_viewport().get_texture().get_image()
+	if img==null: return
+	img.save_png("user://qa_%s.png"%tag)
+	print("DEVICE_QA CAPTURE ",tag," ",img.get_size())

@@ -8,7 +8,7 @@ mkdir -p "$out"
 adb wait-for-device
 cleanup() {
   adb shell am force-stop "$pkg" >/dev/null 2>&1 || true
-  adb shell run-as "$pkg" rm -f files/device_qa.flag >/dev/null 2>&1 || true
+  adb shell run-as "$pkg" rm -f files/device_qa.flag files/qa_*.png >/dev/null 2>&1 || true
   adb shell wm size reset >/dev/null 2>&1 || true
 }
 trap cleanup EXIT
@@ -63,6 +63,9 @@ wait_log 'DEVICE_QA SHOT_ACCEPTED'
 adb exec-out screencap -p > "$out/break.png"
 sleep 6
 adb exec-out run-as "$pkg" cat files/device_qa.json > "$out/frame-times.json"
+for tag in home venues table break; do
+  adb exec-out run-as "$pkg" cat "files/qa_$tag.png" > "$out/app_$tag.png" 2>/dev/null || rm -f "$out/app_$tag.png"
+done
 adb logcat -d > "$out/logcat.txt"
 adb shell dumpsys gfxinfo "$pkg" > "$out/gfxinfo.txt"
 adb shell getprop ro.product.model > "$out/device.txt"
@@ -74,5 +77,12 @@ p=json.load(open(sys.argv[1]))
 assert 'home' in p and 'table' in p, p
 for name, metrics in p.items():
     print(name, 'fps=', round(metrics['fps'],2), 'p95_ms=',round(metrics['p95_ms'],2))
+PY
+python3 - "$out/app_table.png" <<'PY'
+from PIL import Image
+import sys
+lo,hi=zip(*Image.open(sys.argv[1]).convert('RGB').getextrema())
+assert max(h-l for l,h in zip(lo,hi))>40, 'rendered table frame is blank'
+print('rendered table frame has content')
 PY
 echo "Android emulator touch / launch / shot smoke test PASSED"
