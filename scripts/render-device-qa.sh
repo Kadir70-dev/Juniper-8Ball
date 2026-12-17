@@ -78,11 +78,8 @@ assert 'home' in p and 'table' in p, p
 for name, metrics in p.items():
     print(name, 'fps=', round(metrics['fps'],2), 'p95_ms=',round(metrics['p95_ms'],2))
 PY
-python3 - "$out/app_table.png" <<'PY'
-from PIL import Image
-import sys
-lo,hi=zip(*Image.open(sys.argv[1]).convert('RGB').getextrema())
-assert max(h-l for l,h in zip(lo,hi))>40, 'rendered table frame is blank'
-print('rendered table frame has content')
-PY
+# A uniform frame compresses to a few KB; a rendered table is far larger.
+size=$(stat -c %s "$out/app_table.png")
+[ "$size" -gt 30000 ] || { echo "rendered table frame looks blank ($size bytes)" >&2; exit 1; }
+echo "rendered table frame has content ($size bytes)"
 echo "Android emulator touch / launch / shot smoke test PASSED"
