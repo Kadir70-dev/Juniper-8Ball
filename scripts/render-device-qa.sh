@@ -80,6 +80,7 @@ for name, metrics in p.items():
 PY
 # Second pass: 9-ball against the computer from the venues screen (touch only).
 adb shell am force-stop "$pkg"
+adb shell run-as "$pkg" touch files/device_qa.flag
 adb logcat -c
 adb shell monkey -p "$pkg" 1 >/dev/null
 wait_log 'DEVICE_QA READY'
