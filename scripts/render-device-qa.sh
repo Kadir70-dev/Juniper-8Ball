@@ -24,8 +24,8 @@ adb shell run-as "$pkg" touch files/device_qa.flag
 adb logcat -c
 adb shell monkey -p "$pkg" 1 >/dev/null
 wait_log() {
-  local pattern=$1
-  for j in $(seq 1 45); do
+  local pattern=$1 secs=${2:-45}
+  for j in $(seq 1 "$secs"); do
     if adb logcat -d | grep -F "$pattern" > /dev/null; then return 0; fi
     sleep 1
   done
@@ -51,15 +51,29 @@ PY
 )
   adb shell input tap "$px" "$py"
 }
-tap_at 208 189
-wait_log 'DEVICE_QA PHASE venues'
+# A slow emulator can drop a tap that lands while the app is still loading, so retry it.
+tap_until() {
+  local x=$1 y=$2 pattern=$3
+  for attempt in 1 2 3 4 5; do
+    tap_at "$x" "$y"
+    if wait_log_quiet "$pattern" 12; then return 0; fi
+  done
+  wait_log "$pattern" 1
+}
+wait_log_quiet() {
+  local pattern=$1 secs=$2
+  for j in $(seq 1 "$secs"); do
+    if adb logcat -d | grep -F "$pattern" > /dev/null; then return 0; fi
+    sleep 1
+  done
+  return 1
+}
+tap_until 208 189 'DEVICE_QA PHASE venues'
 sleep 2
-tap_at 283 470
-wait_log 'DEVICE_QA PHASE table'
+tap_until 283 470 'DEVICE_QA PHASE table'
 sleep 4
 adb exec-out screencap -p > "$out/table.png"
-tap_at 850 635
-wait_log 'DEVICE_QA SHOT_ACCEPTED'
+tap_until 850 635 'DEVICE_QA SHOT_ACCEPTED'
 adb exec-out screencap -p > "$out/break.png"
 sleep 6
 adb exec-out run-as "$pkg" cat files/device_qa.json > "$out/frame-times.json"
@@ -85,14 +99,11 @@ adb logcat -c
 adb shell monkey -p "$pkg" 1 >/dev/null
 wait_log 'DEVICE_QA READY'
 sleep 4
-tap_at 208 189
-wait_log 'DEVICE_QA PHASE venues'
+tap_until 208 189 'DEVICE_QA PHASE venues'
 sleep 2
-tap_at 633 470
-wait_log 'DEVICE_QA PHASE table GAME 9'
+tap_until 633 470 'DEVICE_QA PHASE table GAME 9'
 sleep 4
-tap_at 850 635
-wait_log 'DEVICE_QA SHOT_ACCEPTED 1 GAME 9'
+tap_until 850 635 'DEVICE_QA SHOT_ACCEPTED 1 GAME 9'
 sleep 5
 adb exec-out run-as "$pkg" cat files/device_qa.json > "$out/frame-times-9ball.json"
 adb exec-out screencap -p > "$out/screen_9ball.png"
