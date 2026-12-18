@@ -35,6 +35,12 @@ func run():
 			quit(1)
 			return
 		trace.store_line("%d\t%d\t%d\t%s\t%s"%[j+1,shooter+1,game.read(4),game.pots,game.note])
+		for b in range(1,16):
+			var credited=int(game.potted[0].has(b))+int(game.potted[1].has(b))
+			if (game.read(2,b)>=0 and credited!=1) or (game.read(2,b)<0 and credited!=0 and not game.practice):
+				push_error("Potted tray out of step for ball %d after shot %d (credited %d)"%[b,j+1,credited])
+				quit(1)
+				return
 		if game.winner>=0:
 			print("Rack completed from break in ",j+1," shots. ",game.note)
 			await capture("result")

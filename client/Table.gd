@@ -43,6 +43,7 @@ var spin = 0.0   # side spin, -1..1
 var vert = 0.0   # top (+) / back (-) spin, -1..1
 var before = []
 var pots = []
+var potted = [[],[]]       # balls each player has potted this rack, for the cards (presentation only)
 var seen = []
 var note_parts = []
 var note_sep = ""
@@ -363,6 +364,7 @@ func reset_game():
 	if game_type==9: rack_nine()
 	turn=0
 	groups=[0,0]
+	potted=[[],[]]
 	opening=true
 	running=false
 	hand=false
@@ -644,6 +646,10 @@ func _physics_process(delta):
 		for i in 16:
 			if seen[i]<0 and read(2,i)>=0:
 				pots.append(i)
+				if i>0:
+					potted[0].erase(i)
+					potted[1].erase(i)
+					potted[turn].append(i)
 				seen[i]=int(read(2,i))
 				on_pot(i)
 		if old_first<0 and read(4)>=0: old_first=int(read(4))
