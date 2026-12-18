@@ -84,7 +84,7 @@ func run():
 	await click(Vector2(180,187))
 	expect(game.screen=="venues","Play click did not open venues")
 	await snapshot("venues")
-	for screen in ["profile","shop","settings","missions"]:
+	for screen in ["profile","shop","settings","missions","leaders","friends"]:
 		game.screen=screen
 		await snapshot(screen)
 	game.menu.tab="cloth"
@@ -106,6 +106,15 @@ func run():
 	game.help=false
 	game.coach=-1
 	await snapshot("match_9ball")
+	# Rules / practice help overlay, tournament bracket, and a finished rack.
+	game.menu.open_rules()
+	await process_frame
+	await snapshot("rules_practice")
+	game.profile.d["coins"]=5000
+	game.start_match("tour")
+	await snapshot("tournament_bracket")
+	game.screen="bracket"
+	await snapshot("tournament_bracket_screen")
 	# Potted-ball trays: play computer-chosen shots until both players have potted something.
 	game.start_match("two","",8)
 	game.help=false
@@ -120,6 +129,10 @@ func run():
 			frames+=1
 	expect(not game.potted[0].is_empty() or not game.potted[1].is_empty(),"No potted balls reached the player cards")
 	await snapshot("potted_trays")
+	game.winner=0
+	game.note="Player 1 wins the rack"
+	await snapshot("rack_won_overlay")
+	game.winner=-1
 	var f=FileAccess.open(output+"/frame-times.json",FileAccess.WRITE)
 	if f:
 		f.store_string(JSON.stringify({"backend":RenderingServer.get_video_adapter_name(),"display":DisplayServer.get_name(),"viewport":str(root.get_visible_rect().size),"samples":result,"failures":failures},"  "))
