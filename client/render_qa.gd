@@ -106,6 +106,20 @@ func run():
 	game.help=false
 	game.coach=-1
 	await snapshot("match_9ball")
+	# Potted-ball trays: play computer-chosen shots until both players have potted something.
+	game.start_match("two","",8)
+	game.help=false
+	game.coach=-1
+	game.rng.seed=20261218
+	for shot in 60:
+		if not game.potted[0].is_empty() and not game.potted[1].is_empty(): break
+		game.auto_shot()
+		var frames=0
+		while game.running and frames<1800:
+			await process_frame
+			frames+=1
+	expect(not game.potted[0].is_empty() or not game.potted[1].is_empty(),"No potted balls reached the player cards")
+	await snapshot("potted_trays")
 	var f=FileAccess.open(output+"/frame-times.json",FileAccess.WRITE)
 	if f:
 		f.store_string(JSON.stringify({"backend":RenderingServer.get_video_adapter_name(),"display":DisplayServer.get_name(),"viewport":str(root.get_visible_rect().size),"samples":result,"failures":failures},"  "))
