@@ -1,10 +1,11 @@
 extends RefCounted
 # Home, venue, profile and shop screens. Drawn by the table node (game); every button is a rect plus an action, so drawing and clicking share one list.
-const GOLD = Color("#e6bb77")
+const PREMIUM = preload("res://premium.gd")
+const GOLD = PREMIUM.GOLD
 const INK = Color("#f2ecdc")
 const MUTE = Color("#a5b9b0")
-const CARD = Color("#1d3530")
-const CARD_HI = Color("#2c4a41")
+const CARD = PREMIUM.SURFACE
+const CARD_HI = Color("#293c40")
 const VENUE_LEVEL = {"cafe":2,"club":3,"hall":4,"royal":4}   # computer level met in each venue
 
 var game
@@ -34,8 +35,8 @@ func yesterday() -> String: return Time.get_date_string_from_unix_time(int(Time.
 func button(r:Rect2, text:String, action:Callable, hot:bool=false, enabled:bool=true, size:int=20):
 	var col=GOLD if hot else CARD_HI
 	if not enabled: col=Color("#26332f")
-	game.panel(r,col,10)
-	game.label(Vector2(r.position.x,r.position.y+r.size.y/2+size*0.35),text,size,Color("#182820") if hot and enabled else (INK if enabled else MUTE),r.size.x-12,true)
+	PREMIUM.surface(game,r,col,12,hot and enabled,enabled)
+	game.label(Vector2(r.position.x+6,r.position.y+r.size.y/2+size*0.35),text,size,PREMIUM.DARK_INK if hot and enabled else (INK if enabled else MUTE),r.size.x-12,true)
 	if enabled: hits.append({"r":r,"a":action})
 
 func click(p:Vector2) -> bool:
@@ -60,7 +61,7 @@ func go_home():
 
 func wallet(x:float, y:float):
 	var pr=game.profile
-	game.panel(Rect2(x,y,300,64),CARD,12)
+	PREMIUM.surface(game,Rect2(x,y,300,64),CARD,14)
 	game.label(Vector2(x+16,y+27),T("level")%pr.level()+" · "+T("rank_%d"%pr.rank_for(pr.level())),18,GOLD,170)
 	game.panel(Rect2(x+16,y+38,150,8),Color("#101e1e"),4)
 	game.panel(Rect2(x+16,y+38,maxf(8.0,150.0*pr.level_progress()),8),GOLD,4)
@@ -69,7 +70,8 @@ func wallet(x:float, y:float):
 
 func draw():
 	hits.clear()
-	game.draw_rect(Rect2(0,0,1040,690),Color("#101e1e"))
+	if game.screen=="home": PREMIUM.club_background(game)
+	else: PREMIUM.background(game)
 	match game.screen:
 		"home": draw_home()
 		"venues": draw_venues()
@@ -96,38 +98,54 @@ func claim_daily():
 		say(T("coins_gain")%c)
 		if game.sfx!=null: game.sfx.play("win",-6.0)
 
+func home_tile(r:Rect2, title:String, action:Callable, glyph:String, accent:bool=false):
+	PREMIUM.surface(game,r,Color("#1a2b2c"),12,accent)
+	PREMIUM.icon(game,glyph,r.position+Vector2(30,31))
+	game.label(Vector2(r.position.x+54,r.position.y+39),title,19,INK,r.size.x-64)
+	hits.append({"r":r,"a":action})
+
 func draw_home():
 	var pr=game.profile
-	game.label(Vector2(58,76),"JUNIPER",44,GOLD)
-	game.label(Vector2(58,106),"BILLIARD CLUB",18,MUTE)
-	wallet(682,44)
-	var x=58
-	button(Rect2(x,150,462,110),T("play"),func(): game.screen="venues",true,true,34)
-	button(Rect2(x+486,150,214,110),T("practice"),func(): game.start_match("practice"),false,true,24)
-	button(Rect2(x+714,150,210,110),T("two"),func(): game.start_match("two"),false,true,20)
-	button(Rect2(x,280,462,70),T("online"),func(): game.start_match("online"),false,true,24)
-	button(Rect2(x+486,280,214,70),T("profile"),func(): game.screen="profile",false,true,22)
+	game.label(Vector2(56,50),"JUNIPER",36,GOLD)
+	game.label(Vector2(58,77),"BILLIARD CLUB",16,INK)
+	wallet(682,23)
+	# The cinematic club is the hero, not a screenshot of a UI. All actions remain live.
+	game.label(Vector2(58,133),T("mode_eight")+"  /  "+T("mode_nine"),17,GOLD,310)
+	var play=Rect2(58,153,300,72)
+	PREMIUM.surface(game,play,GOLD,14,true)
+	game.label(Vector2(78,199),T("play"),31,PREMIUM.DARK_INK,224)
+	game.label(Vector2(306,199),"›",34,PREMIUM.DARK_INK,34,true)
+	hits.append({"r":play,"a":func(): game.screen="venues"})
+	var online=Rect2(58,239,300,62)
+	PREMIUM.surface(game,online,Color("#162b2b"),13,true)
+	game.label(Vector2(78,279),T("online"),24,INK,224)
+	game.label(Vector2(306,279),"›",28,GOLD,34,true)
+	hits.append({"r":online,"a":func(): game.start_match("online")})
 	var ready=0
 	for id in pr.d["mission_ids"]:
 		if pr.mission_progress(id)>=pr.mission(id)["goal"] and not pr.d["mission_claimed"].has(id): ready+=1
-	button(Rect2(x+714,280,210,70),T("missions")+(" (%d)"%ready if ready>0 else ""),open_missions,ready>0,true,20)
-	button(Rect2(x,370,462,70),T("shop"),func(): game.screen="shop",false,true,24)
-	button(Rect2(x+486,370,214,70),T("settings"),func(): game.screen="settings",false,true,22)
-	button(Rect2(x+714,370,210,70),T("rules"),open_rules,false,true,22)
-	# Daily reward card
-	var day=game.profile.d["daily_day"]
+	home_tile(Rect2(58,350,222,62),T("practice"),func(): game.start_match("practice"),"practice")
+	home_tile(Rect2(292,350,222,62),T("two"),func(): game.start_match("two"),"two")
+	home_tile(Rect2(526,350,222,62),T("profile"),func(): game.screen="profile","profile")
+	home_tile(Rect2(760,350,222,62),T("missions")+(" (%d)"%ready if ready>0 else ""),open_missions,"missions",ready>0)
+	home_tile(Rect2(58,424,300,62),T("shop"),func(): game.screen="shop","shop")
+	home_tile(Rect2(370,424,300,62),T("settings"),func(): game.screen="settings","settings")
+	home_tile(Rect2(682,424,300,62),T("rules"),open_rules,"rules")
+	var x=58.0
+	var day=pr.d["daily_day"]
 	var avail=pr.daily_available(today())
-	game.panel(Rect2(x,460,924,110),CARD,14)
-	game.label(Vector2(x+22,500),T("daily"),24,GOLD,300)
+	PREMIUM.surface(game,Rect2(x,510,924,116),Color("#142324"),16)
+	game.label(Vector2(x+22,548),T("daily"),24,GOLD,300)
 	var next_day=(day+1 if pr.d["daily_date"]==yesterday() else 1)
 	if next_day>pr.DAILY.size(): next_day=1
 	for i in pr.DAILY.size():
 		var on=(i+1)<=day and not avail or ((i+1)<next_day and avail)
-		game.panel(Rect2(x+22+i*78,516,70,40),GOLD if on else Color("#101e1e"),8)
-		game.label(Vector2(x+22+i*78,542),str(pr.DAILY[i]),16,Color("#182820") if on else INK,70,true)
-	if avail: button(Rect2(x+740,486,160,64),T("claim")+" +%d"%pr.DAILY[next_day-1],claim_daily,true,true,18)
-	else: game.label(Vector2(x+740,524),T("come_back"),16,MUTE,150,true)
-	game.label(Vector2(58,610),T("virtual"),14,MUTE,900)
+		var r=Rect2(x+22+i*78,562,70,44)
+		PREMIUM.surface(game,r,GOLD if on else Color("#0d191a"),8,on,false)
+		game.label(Vector2(r.position.x,r.position.y+28),str(pr.DAILY[i]),16,PREMIUM.DARK_INK if on else INK,70,true)
+	if avail: button(Rect2(x+740,536,160,68),T("claim")+" +%d"%pr.DAILY[next_day-1],claim_daily,true,true,18)
+	else: game.label(Vector2(x+740,575),T("come_back"),16,MUTE,150,true)
+	game.label(Vector2(58,653),T("virtual"),14,MUTE,900)
 
 # ---- online account and leaderboards (account.gd does the HTTP; these screens only draw and dispatch) -----------------------
 var name_edit: LineEdit = null
@@ -343,7 +361,9 @@ func draw_venues():
 		var v=pr.VENUES[i]
 		var r=Rect2(58+(i%2)*466,160+(i/2)*140,458,120)
 		var locked=pr.level()<v["level"]
-		game.panel(r,CARD,14)
+		PREMIUM.surface(game,r,CARD,14,not locked)
+		var venue_colors=[Color("#1e644f"),Color("#28426a"),Color("#7a303d"),Color("#24564a")]
+		PREMIUM.mini_table(game,Rect2(r.position+Vector2(310,12),Vector2(124,40)),venue_colors[i])
 		game.label(Vector2(r.position.x+20,r.position.y+38),T("venue_"+v["id"]),26,MUTE if locked else GOLD,260)
 		game.label(Vector2(r.position.x+20,r.position.y+70),T("free_entry"),17,INK,200)
 		game.label(Vector2(r.position.x+20,r.position.y+96),T("prize")+"  "+str(v["prize"]),17,INK,200)
@@ -380,8 +400,10 @@ func draw_bracket():
 		for i in count:
 			var cy=230.0+104.0*(i*(1<<r))+52.0*((1<<r)-1)   # centred between the two matches that feed it
 			var rect=Rect2(xs[r],cy-32,250,64)
-			game.panel(rect,CARD,10)
 			var m=ms[i] if i<ms.size() else {}
+			var own=not m.is_empty() and (m["a"]==0 or m["b"]==0)
+			PREMIUM.surface(game,rect,CARD,10,own)
+			game.draw_line(Vector2(rect.position.x+10,rect.position.y+32),Vector2(rect.end.x-10,rect.position.y+32),Color("#435856"),1,true)
 			for side in 2:
 				var id=-1
 				if not m.is_empty(): id=m["a"] if side==0 else m["b"]
@@ -394,7 +416,11 @@ func draw_bracket():
 					if m["winner"]!=-1 and m["winner"]!=id: col=MUTE
 				game.label(Vector2(rect.position.x+14,y),nm,18,col,220)
 			if r<b.ROUNDS-1:
-				game.draw_line(Vector2(rect.end.x,cy),Vector2(rect.end.x+30,cy),Color("#42554d"))
+				var next_y=230.0+104.0*((i/2)*(1<<(r+1)))+52.0*((1<<(r+1))-1)
+				var middle=rect.end.x+30
+				game.draw_line(Vector2(rect.end.x,cy),Vector2(middle,cy),Color("#758e82"),2,true)
+				game.draw_line(Vector2(middle,cy),Vector2(middle,next_y),Color("#758e82"),2,true)
+				game.draw_line(Vector2(middle,next_y),Vector2(xs[r+1],next_y),Color("#758e82"),2,true)
 	var opp=b.opponent()
 	if opp>=0 and game.tour_round>=0:
 		game.label(Vector2(678,606),b.name_of(opp)+" · "+T("lv%d"%game.level),17,INK,300)
@@ -407,7 +433,7 @@ func draw_profile():
 	var stats=[["played","played"],["wins","wins_l"],["losses","losses_l"],["streak","streak"],["best_streak","best_streak"],["best_run","best_run"]]
 	for i in stats.size():
 		var r=Rect2(58+(i%3)*190,236+(i/3)*90,176,76)
-		game.panel(r,CARD,12)
+		PREMIUM.surface(game,r,CARD,12)
 		game.label(Vector2(r.position.x+14,r.position.y+26),T(stats[i][1]),14,MUTE,150)
 		game.label(Vector2(r.position.x+14,r.position.y+58),str(pr.d[stats[i][0]]),26,INK,150)
 	game.panel(Rect2(58,426,556,70),CARD,12)
@@ -427,42 +453,47 @@ func draw_profile():
 	button(Rect2(822,560,160,44),T("leaderboard"),open_leaders,false,true,17)
 	game.label(Vector2(58,610),T("virtual"),14,MUTE,900)
 
+func shop_card_rect(i:int) -> Rect2:
+	# Both catalogs fit two rows. Keep the footer and debug reward out of all card bounds.
+	return Rect2(58+(i%4)*234,226+(i/4)*174,222,158)
+
 func draw_shop():
 	header(T("shop"),true)
-	wallet(520,70)
+	wallet(504,78)
 	var pr=game.profile
 	button(Rect2(58,160,200,44),T("cues"),func(): tab="cue",tab=="cue",true,18)
 	button(Rect2(268,160,200,44),T("cloths"),func(): tab="cloth",tab=="cloth",true,18)
 	var col=pr.collection()
 	game.label(Vector2(490,190),T("collection")%[col.x,col.y],16,GOLD,200)
-	if game.monetize!=null and game.monetize.enabled and game.monetize.available():
-		button(Rect2(58,560,300,40),T("test_ad")%game.monetize.PLACEMENTS["shop_bonus"],func():
-			var c=game.monetize.rewarded("shop_bonus",pr,today())
-			if c>0: say(T("coins_gain")%c),false,true,15)
 	var list=pr.CUES if tab=="cue" else pr.CLOTHS
 	var owned=pr.d["owned_cues"] if tab=="cue" else pr.d["owned_cloths"]
 	for i in list.size():
 		var it=list[i]
-		var r=Rect2(58+(i%3)*312,226+(i/3)*160,300,146)
-		game.panel(r,CARD,14)
-		if tab=="cue":
-			game.draw_line(Vector2(r.position.x+24,r.position.y+30),Vector2(r.position.x+272,r.position.y+30),Color(it["color"]),7,true)
-			game.draw_line(Vector2(r.position.x+24,r.position.y+30),Vector2(r.position.x+36,r.position.y+30),Color(it["tip"]),7,true)
-		else:
-			game.panel(Rect2(r.position.x+24,r.position.y+16,252,28),Color(it["color"]),8)
-		game.label(Vector2(r.position.x+20,r.position.y+72),T(("cue_" if tab=="cue" else "cloth_")+it["id"]),20,GOLD,236)
+		var r=shop_card_rect(i)
 		var have=owned.has(it["id"])
 		var cur=pr.d[tab]==it["id"]
+		PREMIUM.surface(game,r,CARD,14,cur)
+		if tab=="cue":
+			game.panel(Rect2(r.position+Vector2(12,12),Vector2(198,52)),Color("#0e1b1c"),9)
+			PREMIUM.cue_preview(game,r.position+Vector2(23,48),r.position+Vector2(199,28),Color(it["color"]),Color(it["tip"]),8)
+		else:
+			PREMIUM.mini_table(game,Rect2(r.position.x+21,r.position.y+12,180,52),Color(it["color"]))
+		game.label(r.position+Vector2(15,91),T(("cue_" if tab=="cue" else "cloth_")+it["id"]),20,GOLD,192)
 		var id=it["id"]
 		var kind=tab
+		var action_rect=Rect2(r.position+Vector2(12,105),Vector2(198,41))
 		if have:
-			button(Rect2(r.position.x+20,r.position.y+90,260,40),T("in_use") if cur else T("equip"),func(): pr.equip(kind,id),not cur,not cur,16)
+			button(action_rect,T("in_use") if cur else T("equip"),func(): pr.equip(kind,id),not cur,not cur,16)
 		else:
 			var locked=pr.level()<it["level"]
 			var can=not locked and pr.d["coins"]>=it["price"]
 			var txt=T("lock_level")%it["level"] if locked else (T("buy")+"  "+str(it["price"]))
-			button(Rect2(r.position.x+20,r.position.y+90,260,40),txt,func(): pr.buy(kind,id),true,can,16)
-	game.label(Vector2(58,610),T("virtual"),14,MUTE,900)
+			button(action_rect,txt,func(): pr.buy(kind,id),true,can,16)
+	if game.monetize!=null and game.monetize.enabled and game.monetize.available():
+		button(Rect2(58,578,300,44),T("test_ad")%game.monetize.PLACEMENTS["shop_bonus"],func():
+			var c=game.monetize.rewarded("shop_bonus",pr,today())
+			if c>0: say(T("coins_gain")%c),false,true,15)
+	game.label(Vector2(58,655),T("virtual"),14,MUTE,900)
 
 # Result panel extras: what the match paid.
 func draw_reward():
@@ -540,7 +571,7 @@ func draw_settings():
 	game.label(Vector2(58,656),T("virtual"),14,MUTE,900)
 
 # ---- first-match coach marks -----------------------------------------------------------------------------------------------
-const COACH = [Rect2(100,130,840,440),Rect2(166,603,252,58),Rect2(495,603,188,58),Rect2(770,603,171,60),Rect2(85,70,870,40)]
+const COACH = [Rect2(100,130,840,440),Rect2(962,126,70,456),Rect2(94,600,150,72),Rect2(770,605,171,60),Rect2(95,55,850,63)]
 
 func draw_coach():
 	var step=game.coach
@@ -552,7 +583,7 @@ func draw_coach():
 	game.draw_rect(Rect2(r.end.x,r.position.y,1040-r.end.x,r.size.y),dim)
 	game.draw_rect(r,GOLD,false,2.5)
 	var box_y=(r.position.y+r.size.y+14) if r.end.y<420 else (r.position.y-168 if r.position.y>300 else 360)
-	if step==0: box_y=170
+	if step==0 or step==1: box_y=170
 	var box=Rect2(220,box_y,600,150)
 	game.panel(box,Color("#1d3530"),14)
 	game.label(Vector2(box.position.x+22,box.position.y+36),T("step_of")%[step+1,COACH.size()],14,MUTE,200)

@@ -18,3 +18,15 @@ if (( size < 1000000 )); then echo "Pack is too small to contain the fonts" >&2;
 cd "$tmp/run"
 XDG_DATA_HOME="$tmp/data" timeout 90 "$engine" --headless --main-pack "$tmp/test.pck" -s res://i18n_test.gd 2>&1 | tee "$tmp/log" | grep -v 'libpool\|pool.gdextension\|^$\|at: ' || true
 grep -Fq 'I18N fixture failures: 0' "$tmp/log"
+# The cinematic asset is raw WebP bytes so source and export use the same decode path.
+cat > "$tmp/run/premium_asset_probe.gd" <<'PROBE'
+extends SceneTree
+func _initialize():
+	var im=Image.new()
+	var rc=im.load_webp_from_buffer(FileAccess.get_file_as_bytes("res://art/club_lounge.webp.bin"))
+	var ok=rc==OK and im.get_width()>1000 and im.get_height()>500
+	print("Packed cinematic asset: ", "PASS" if ok else "FAIL")
+	quit(0 if ok else 1)
+PROBE
+XDG_DATA_HOME="$tmp/data" timeout 90 "$engine" --headless --main-pack "$tmp/test.pck" -s "$tmp/run/premium_asset_probe.gd" > "$tmp/premium.log" 2>&1
+grep -F 'Packed cinematic asset: PASS' "$tmp/premium.log"
