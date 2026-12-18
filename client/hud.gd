@@ -95,9 +95,10 @@ static func draw_potted(g:Node,i:int,x:float):
 	var shown=[]
 	for b in g.potted[i]:
 		if g.read(2,b)>=0: shown.append(b)
-	var step=minf(16.0,118.0/maxi(1,shown.size()))
+	var step=minf(21.0,112.0/maxi(1,shown.size()))
+	var radius=minf(10.0,step/2.0+1.5)
 	for k in shown.size():
-		PREMIUM.ball(g,shown[k],Vector2(x+224+k*step,CARD_Y+27),7.5)
+		PREMIUM.ball(g,shown[k],Vector2(x+224+k*step,CARD_Y+27),radius)
 
 # Vertical power rail on the right of the table: drag up for a harder shot.
 static func draw_rail(g:Node):
