@@ -76,16 +76,11 @@ static func draw_cards(g:Node):
 				var on=g.nine_ball_on()
 				g.label(Vector2(x+62,CARD_Y+45),g.T("ball_on")%on,13,g.MUTE,110)
 				if on>0: g.draw_ball(on,Vector2(x+190,CARD_Y+39))
+			draw_potted(g,i,x)
 			continue
 		var group=g.T(["open","solids","stripes"][g.groups[i]])
 		g.label(Vector2(x+62,CARD_Y+45),group,13,g.MUTE,110)
-		if g.groups[i]:
-			var start=1 if g.groups[i]==1 else 9
-			for j in 7:
-				var on_table=g.read(2,start+j)<0
-				var pc=Vector2(x+222+j*15,CARD_Y+27)
-				g.draw_circle(pc,6.5,Color("#0b1514"),true,-1,true)
-				g.draw_circle(pc,5.2,Color(g.COLORS[j+1]) if not on_table else Color("#2b413b"),true,-1,true)
+		draw_potted(g,i,x)
 	# coin chip
 	PREMIUM.surface(g,Rect2(455,CARD_Y,130,CARD_H),Color("#19272d"),14)
 	if g.is_online(): return   # the online overlay writes the room code and whose turn it is in the chip
@@ -94,6 +89,15 @@ static func draw_cards(g:Node):
 	g.draw_circle(cc,11.5,g.GOLD,true,-1,true)
 	g.draw_arc(cc,7,0,TAU,24,Color("#8d6a2c"),1.6,true)
 	if g.profile!=null: g.label(Vector2(505,CARD_Y+34),str(g.profile.d["coins"]),19,g.INK,72)
+
+# The balls this player has potted, drawn as real balls along the card. Only balls that are still down show (a respotted ball leaves).
+static func draw_potted(g:Node,i:int,x:float):
+	var shown=[]
+	for b in g.potted[i]:
+		if g.read(2,b)>=0: shown.append(b)
+	var step=minf(16.0,118.0/maxi(1,shown.size()))
+	for k in shown.size():
+		PREMIUM.ball(g,shown[k],Vector2(x+224+k*step,CARD_Y+27),7.5)
 
 # Vertical power rail on the right of the table: drag up for a harder shot.
 static func draw_rail(g:Node):
